@@ -299,7 +299,8 @@ func writeErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrInvalid), errors.Is(err, encounter.ErrInvalid):
 		httpx.Error(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, access.ErrNeedsBreakGlass):
-		httpx.JSON(w, http.StatusForbidden, map[string]any{"error": err.Error(), "breakGlass": true})
+		pid, _ := access.DeniedPatient(err)
+		httpx.JSON(w, http.StatusForbidden, map[string]any{"error": err.Error(), "breakGlass": true, "patientId": pid})
 	case errors.Is(err, ErrNotFound):
 		httpx.Error(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrState):

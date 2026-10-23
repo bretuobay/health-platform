@@ -4,6 +4,7 @@ import 'package:nkwa_core/nkwa_core.dart';
 import 'package:nkwa_ui/nkwa_ui.dart';
 
 import '../../app/app_scope.dart';
+import '../privacy/break_glass.dart';
 import 'consult_view_model.dart';
 
 /// OPD consultation. Two columns on tablets (assessment left, plan right),
@@ -26,9 +27,13 @@ class ConsultView extends StatelessWidget {
           }
           final s = vm.summary;
           if (s == null) {
-            return vm.failure == null
-                ? const Center(child: CircularProgressIndicator())
-                : EmptyState(icon: Icons.error_outline, title: 'Could not load consultation', message: vm.failure!.message);
+            return switch (vm.failure) {
+              null => const Center(child: CircularProgressIndicator()),
+              BreakGlassRequired(:final patientId) => Padding(
+                  padding: const EdgeInsets.all(NkwaSpace.lg),
+                  child: BreakGlassPanel(patientId: patientId, onGranted: vm.load)),
+              final f => EmptyState(icon: Icons.error_outline, title: 'Could not load consultation', message: f.message),
+            };
           }
           final wide = MediaQuery.sizeOf(context).width >= NkwaBreakpoint.lg;
           final left = [_VitalsCard(vm), _DiagnosesCard(vm)];

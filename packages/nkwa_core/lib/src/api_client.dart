@@ -39,6 +39,9 @@ class ApiClient {
       final res = await call().timeout(const Duration(seconds: 15));
       final body = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(res.body) as Map<String, dynamic>;
       return switch (res.statusCode) {
+        403 when body['breakGlass'] == true => Err(BreakGlassRequired((body['patientId'] as String?) ?? '')),
+        401 when (res.headers['www-authenticate'] ?? '').contains('insufficient_user_authentication') =>
+          const Err(StepUpRequired()),
         401 || 403 => Err(AuthFailure(body['error'] as String? ?? const AuthFailure().message)),
         422 => Err(ValidationFailure(body['error'] as String? ?? 'Check the form and try again.')),
         >= 500 => const Err(ServerFailure()),
@@ -56,6 +59,9 @@ class ApiClient {
   Future<Result<String>> getRaw(String path) async {
     try {
       final res = await _http.get(baseUrl.resolve(path), headers: await _headers()).timeout(const Duration(seconds: 60));
+      if (res.statusCode == 401 && (res.headers['www-authenticate'] ?? '').contains('insufficient_user_authentication')) {
+        return const Err(StepUpRequired());
+      }
       if (res.statusCode == 401 || res.statusCode == 403) return const Err(AuthFailure());
       if (res.statusCode >= 400) return Err(ValidationFailure('Request failed (${res.statusCode})'));
       return Ok(res.body);
@@ -70,6 +76,9 @@ class ApiClient {
   Future<Result<(String, int)>> postRaw(String path) async {
     try {
       final res = await _http.post(baseUrl.resolve(path), headers: await _headers()).timeout(const Duration(seconds: 60));
+      if (res.statusCode == 401 && (res.headers['www-authenticate'] ?? '').contains('insufficient_user_authentication')) {
+        return const Err(StepUpRequired());
+      }
       if (res.statusCode >= 400) {
         final msg = res.headers['content-type']?.contains('json') ?? false
             ? ((jsonDecode(res.body) as Map<String, dynamic>)['error'] as String? ?? 'Request failed')

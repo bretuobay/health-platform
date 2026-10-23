@@ -220,7 +220,7 @@ class _Enc {
 typedef _Analyte = ({String id, String name, String? unit, List<String> choices, List<String> abnormal,
     double? lo, double? hi, double? critLo, double? critHi});
 
-class DemoOps implements LabRepository, PharmacyRepository, ClaimsRepository, IpdRepository, ReportsRepository {
+class DemoOps implements LabRepository, PharmacyRepository, ClaimsRepository, IpdRepository, ReportsRepository, SecurityRepository {
   DemoOps(this._clinic);
   final DemoClinic _clinic;
 
@@ -649,6 +649,52 @@ class DemoOps implements LabRepository, PharmacyRepository, ClaimsRepository, Ip
   @override
   Future<Result<String>> morbidityCsv(String period) async => Ok('facility,period,icd10,diagnosis,20-34 F,total\n'
       'DEMO,$period,B54,Unspecified malaria,12,31\nDEMO,$period,J06.9,Acute upper respiratory infection,7,19\n');
+
+  // Security / privacy
+  final _consents = <(String, ConsentPurpose), (bool, DateTime)>{};
+  final _grants = <AccessGrant>[];
+
+  @override
+  Future<Result<List<ConsentState>>> consents(String patientId) async => Ok([
+        for (final p in ConsentPurpose.values)
+          if (_consents[(patientId, p)] case final c?)
+            ConsentState(p, c.$1, 'front_desk', recordedAt: c.$2)
+          else
+            ConsentState(p, true, 'default'),
+      ]);
+
+  @override
+  Future<Result<void>> setConsent(String patientId, ConsentPurpose purpose, bool granted) async {
+    _consents[(patientId, purpose)] = (granted, DateTime.now());
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<List<AccessEntry>>> accessLog(String patientId) async => Ok([
+        AccessEntry(DateTime.now().subtract(const Duration(minutes: 20)), 'Dr. Kwame Mensah', 'doctor', 'Viewed your visit record', 'Asafo Hospital (Main)', false),
+        AccessEntry(DateTime.now().subtract(const Duration(hours: 2)), 'Abena Front Desk', 'front_desk', 'Registered you', 'Asafo Hospital (Main)', false),
+      ]);
+
+  @override
+  Future<Result<DateTime>> breakGlass(String patientId, String reason) async {
+    final p = _clinic._patients.byId(patientId);
+    final exp = DateTime.now().add(const Duration(hours: 12));
+    _grants.add(AccessGrant('g${++_seq}', p?.fullName ?? 'Patient', p?.mrn ?? '', 'Demo User', 'admin', reason, DateTime.now(), exp, 1));
+    return Ok(exp);
+  }
+
+  @override
+  Future<Result<List<AccessGrant>>> pendingReviews() async => Ok(_grants.isEmpty
+      ? [AccessGrant('g0', 'Yaw Asante', 'NKW-2026-000004', 'Nurse Efua Owusu', 'nurse', 'Patient collapsed at the gate, unconscious',
+          DateTime.now().subtract(const Duration(hours: 5)), DateTime.now().add(const Duration(hours: 7)), 6)]
+      : List.of(_grants));
+
+  @override
+  Future<Result<void>> review(String grantId, {required bool appropriate, String? note}) async {
+    if (!appropriate && (note == null || note.isEmpty)) return const Err(ValidationFailure('Explain the finding'));
+    _grants.removeWhere((g) => g.id == grantId);
+    return const Ok(null);
+  }
 
   // Claims
   final _claimStatus = <String, ClaimStatus>{};

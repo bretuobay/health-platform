@@ -25,6 +25,13 @@ var (
 	ErrInvalid         = errors.New("invalid")
 )
 
+// DeniedError carries the patient so clients can offer break-the-glass
+// straight from the screen that was refused.
+type DeniedError struct{ PatientID string }
+
+func (e *DeniedError) Error() string { return ErrNeedsBreakGlass.Error() }
+func (e *DeniedError) Unwrap() error { return ErrNeedsBreakGlass }
+
 // GrantDuration is how long emergency access lasts.
 const GrantDuration = 12 * time.Hour
 
@@ -84,7 +91,7 @@ func (s *Service) Check(ctx context.Context, patientID string) error {
 			return err
 		}
 		if !r.Any() {
-			return ErrNeedsBreakGlass
+			return &DeniedError{PatientID: patientID}
 		}
 		return nil
 	})
@@ -207,6 +214,10 @@ func Describe(resource, action string) string {
 	switch {
 	case action == string(audit.ActionBreakGlass):
 		return "Emergency access to your record"
+	case resource == "break_glass.review":
+		return "Privacy officer reviewed an emergency access"
+	case resource == "consent":
+		return "Recorded your consent choice"
 	case strings.HasPrefix(resource, "fhir"):
 		return "Shared your record with another health system"
 	case strings.HasPrefix(resource, "encounter") && action == "read":
@@ -227,4 +238,13 @@ func Describe(resource, action string) string {
 		return "Handled your bill"
 	}
 	return "Accessed your record"
+}
+
+// DeniedPatient extracts the patient id from a need-to-know refusal.
+func DeniedPatient(err error) (string, bool) {
+	var d *DeniedError
+	if errors.As(err, &d) {
+		return d.PatientID, true
+	}
+	return "", false
 }

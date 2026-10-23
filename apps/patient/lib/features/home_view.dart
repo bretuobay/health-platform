@@ -3,6 +3,7 @@ import 'package:nkwa_core/nkwa_core.dart';
 import 'package:nkwa_ui/nkwa_ui.dart';
 
 import 'home_view_model.dart';
+import 'privacy_view.dart';
 import 'session_view_model.dart';
 
 /// Mobile-first home: one profile at a time, switchable; bottom tabs.
@@ -52,6 +53,12 @@ class _HomeViewState extends State<HomeView> {
                     ]),
                   ),
                 ),
+              IconButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => PrivacyView(repo: s.portal!.privacy, profile: p))),
+                icon: const Icon(Icons.shield_outlined),
+                tooltip: 'Privacy',
+              ),
               IconButton(onPressed: s.signOut, icon: const Icon(Icons.logout), tooltip: 'Sign out'),
             ],
           ),

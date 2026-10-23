@@ -26,6 +26,7 @@ class World {
         claims: ops,
         ipd: ops,
         reports: ops,
+        security: ops,
         profile: profile,
         facilityName: profile.facility,
         demo: true,

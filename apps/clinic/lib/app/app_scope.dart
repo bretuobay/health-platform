@@ -15,6 +15,7 @@ class AppScope extends InheritedWidget {
     required this.claims,
     required this.ipd,
     required this.reports,
+    required this.security,
     required this.profile,
     this.outbox,
     required this.facilityName,
@@ -31,10 +32,18 @@ class AppScope extends InheritedWidget {
   final ClaimsRepository claims;
   final IpdRepository ipd;
   final ReportsRepository reports;
+  final SecurityRepository security;
   final StaffProfile profile;
   final OfflineOutbox? outbox; // null in demo mode
   final String facilityName;
   final bool demo;
+
+  /// Swap repositories (tests, previews) while keeping the rest.
+  AppScope copyWith({EncounterRepository? encounters, SecurityRepository? security}) => AppScope(
+        patients: patients, queue: queue, encounters: encounters ?? this.encounters, billing: billing, lab: lab,
+        pharmacy: pharmacy, claims: claims, ipd: ipd, reports: reports, security: security ?? this.security,
+        profile: profile, outbox: outbox, facilityName: facilityName, demo: demo, child: child,
+      );
 
   static AppScope of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!;
 

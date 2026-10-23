@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 import 'api_client.dart';
 import 'clinical.dart';
 import 'result.dart';
+import 'security.dart';
 
 /// Patient-app models + repository (apps/api/internal/portal).
 
@@ -91,6 +92,8 @@ class BillView {
 }
 
 abstract interface class PortalRepository {
+  /// Consent + "who viewed my record", scoped to the patient's own profiles.
+  PrivacyRepository get privacy;
   Future<Result<List<Profile>>> profiles();
   Future<Result<QueueStatus>> queue(String profileId);
   Future<Result<List<LabResultView>>> results(String profileId);
@@ -101,8 +104,10 @@ abstract interface class PortalRepository {
 }
 
 class HttpPortalRepository implements PortalRepository {
-  HttpPortalRepository(this._api);
+  HttpPortalRepository(this._api) : privacy = HttpPrivacyRepository(_api, base: 'portal/v1/profiles');
   final ApiClient _api;
+  @override
+  final PrivacyRepository privacy;
 
   Result<T> _m<T>(Result<ApiResponse> r, T Function(Map<String, dynamic>) f) => switch (r) {
         Ok(:final value) when value.status >= 400 => Err(value.status == 403

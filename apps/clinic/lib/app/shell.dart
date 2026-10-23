@@ -24,6 +24,7 @@ const destinations = [
   Destination('/billing', 'Billing', Icons.receipt_long_outlined, 'billing:manage'),
   Destination('/claims', 'NHIS claims', Icons.assignment_turned_in_outlined, 'claims:manage'),
   Destination('/queue', 'Queue board', Icons.tv_outlined, 'queue:manage'),
+  Destination('/privacy', 'Privacy review', Icons.policy_outlined, 'security:review'),
 ];
 
 List<Destination> destinationsFor(StaffProfile p) => [for (final d in destinations) if (p.can(d.permission)) d];

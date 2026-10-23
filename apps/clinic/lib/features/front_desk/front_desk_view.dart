@@ -3,6 +3,7 @@ import 'package:nkwa_core/nkwa_core.dart';
 import 'package:nkwa_ui/nkwa_ui.dart';
 
 import '../../app/app_scope.dart';
+import '../privacy/consent_switches.dart';
 import 'front_desk_view_model.dart';
 import 'register_form.dart';
 
@@ -254,6 +255,11 @@ class _CheckInPanel extends StatelessWidget {
         selected: {vm.priority},
         onSelectionChanged: (s) => vm.setPriority(s.first),
       ),
+      if (AppScope.of(context).profile.can('consent:manage') && !p.pendingSync) ...[
+        const SizedBox(height: NkwaSpace.lg),
+        const SectionHeader('Consent (ask the patient)'),
+        ConsentSwitches(repo: AppScope.of(context).security, patientId: p.id),
+      ],
       if (p.nhisNumber == null) ...[
         const SizedBox(height: NkwaSpace.md),
         Text('No NHIS on file: this visit is cash / MoMo unless insurance is added at billing.',

@@ -61,6 +61,13 @@ void main() {
       await tester.tap(find.textContaining('Akosua').last);
       await tester.pumpAndSettle();
       expect(find.textContaining('with MoMo'), findsOneWidget);
+      await tester.tap(find.byTooltip('Privacy'));
+      await tester.pumpAndSettle();
+      expect(find.text('Who looked at your record'), findsOneWidget);
+      expect(find.text('Viewed your visit record'), findsOneWidget);
+      await tester.tap(find.byType(Switch).last); // withdraw record sharing
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(find.byType(Switch).last).value, isFalse);
     });
   }
 }

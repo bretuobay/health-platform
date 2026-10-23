@@ -4,6 +4,7 @@ import 'package:nkwa_core/nkwa_core.dart';
 import 'package:nkwa_ui/nkwa_ui.dart';
 
 import '../../app/app_scope.dart';
+import '../privacy/break_glass.dart';
 import 'ward_view_models.dart';
 
 /// Bedside chart, tablet-first: medication rounds on the left, discharge on the right.
@@ -20,9 +21,13 @@ class ChartView extends StatelessWidget {
           }
           final c = vm.chart;
           if (c == null) {
-            return vm.failure == null
-                ? const Center(child: CircularProgressIndicator())
-                : EmptyState(icon: Icons.error_outline, title: 'Could not load chart', message: vm.failure!.message);
+            return switch (vm.failure) {
+              null => const Center(child: CircularProgressIndicator()),
+              BreakGlassRequired(:final patientId) => Padding(
+                  padding: const EdgeInsets.all(NkwaSpace.lg),
+                  child: BreakGlassPanel(patientId: patientId, onGranted: vm.refresh)),
+              final f => EmptyState(icon: Icons.error_outline, title: 'Could not load chart', message: f.message),
+            };
           }
           final wide = MediaQuery.sizeOf(context).width >= NkwaBreakpoint.lg;
           final mar = _Mar(vm);

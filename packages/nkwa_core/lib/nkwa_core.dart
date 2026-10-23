@@ -12,4 +12,5 @@ export 'src/portal.dart';
 export 'src/reports.dart';
 export 'src/repositories.dart';
 export 'src/result.dart';
+export 'src/security.dart';
 export 'src/validators.dart';

@@ -39,6 +39,10 @@ Integrations fall back to safe dev defaults when keys are absent:
 
 No keys → sandbox payments (auto-approve) and log-only SMS.
 
+Security: `AUTH_REQUIRE_MFA` (default `true`) rejects staff tokens without a second factor; dev tokens
+`dev:<staff>#nomfa` / `#stale` simulate password-only and stale sign-ins. Clinic app idle lock:
+`--dart-define=IDLE_LOCK_MINUTES=5` (default 5 with the API, off in demo). Deploy: `docs/runbooks/deploy.md`.
+
 `.env` needs `DATABASE_URL` (pooled), `DATABASE_LISTEN_URL` (direct, for LISTEN/NOTIFY), `AUTH_MODE=dev`, `PORT=8081`.
 
 ## Next

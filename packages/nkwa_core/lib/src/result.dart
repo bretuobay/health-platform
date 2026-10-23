@@ -36,6 +36,18 @@ final class AuthFailure extends Failure {
   const AuthFailure([super.message = 'Your session has expired. Sign in again.']);
 }
 
+/// Need-to-know refusal: offer break-the-glass for [patientId].
+final class BreakGlassRequired extends Failure {
+  const BreakGlassRequired(this.patientId,
+      [super.message = 'You are not on this patient\'s care team. Use emergency access only if you need this record now.']);
+  final String patientId;
+}
+
+/// Sensitive action: the second factor must be fresh (sign in again).
+final class StepUpRequired extends Failure {
+  const StepUpRequired([super.message = 'Please confirm it\'s you: sign in again with your second factor.']);
+}
+
 final class ServerFailure extends Failure {
   const ServerFailure([super.message = 'Something went wrong. Try again.']);
 }

@@ -105,6 +105,16 @@ SMART-on-FHIR auth, read replica for reporting.
 - FHIR R4 read API (Patient, Encounter, Observation, MedicationRequest).
 
 ## Phase 5: Hardening & GA
+
+**Status 2026-10-23: built and verified on Neon.** Staff MFA enforced from the token's `amr` claim + 15-minute
+step-up for exports/FHIR/break-the-glass; need-to-know on clinical records with break-the-glass (reason, 12 h,
+audited) and a privacy-officer review queue; consent per purpose (SMS, record sharing) honoured by SMS and FHIR;
+patients see who viewed their record; security headers + rate limiting; shared-tablet idle lock (hashed PIN);
+govulncheck clean (Go 1.26.10); distroless image + Terraform for Cloud Run in africa-south1 (`terraform
+validate` passes); STRIDE threat model, backup/DR and deploy runbooks in `docs/`.
+**Needs you / outside this repo:** confirm Neon Auth emits `amr` + `auth_time` (else move to self-hosted
+Better Auth with the two-factor + passkey plugins); `terraform apply` in your GCP project; external penetration
+test (PRD Gate 2); Cloud Armor; real phone OTP for the patient app; audit export to write-once storage.
 - Terraform: Cloud Run, Pub/Sub, Secret Manager, Cloud Armor; uptime SLOs; RPO 15 min (Neon PITR) / RTO 4 h runbook.
 - Break-the-glass flow + audit review queue, consent capture/withdrawal, session timeout on shared terminals, MFA for staff.
 - External penetration test (PRD Gate 2). Data-residency decision executed (Neon EU vs Cloud SQL `africa-south1`).

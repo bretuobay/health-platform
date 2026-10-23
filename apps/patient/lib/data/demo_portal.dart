@@ -2,8 +2,32 @@ import 'package:nkwa_core/nkwa_core.dart';
 
 /// In-memory portal so the patient app runs with no backend. One phone, two
 /// family profiles (mother + child), mirroring how families share a phone.
-class DemoPortal implements PortalRepository {
+class DemoPortal implements PortalRepository, PrivacyRepository {
   final _paid = <String>{};
+  final _consents = <(String, ConsentPurpose), bool>{};
+
+  @override
+  PrivacyRepository get privacy => this;
+
+  @override
+  Future<Result<List<ConsentState>>> consents(String id) async => Ok([
+        for (final p in ConsentPurpose.values)
+          ConsentState(p, _consents[(id, p)] ?? true, _consents.containsKey((id, p)) ? 'patient_app' : 'default',
+              recordedAt: _consents.containsKey((id, p)) ? DateTime.now() : null),
+      ]);
+
+  @override
+  Future<Result<void>> setConsent(String id, ConsentPurpose p, bool granted) async {
+    _consents[(id, p)] = granted;
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<List<AccessEntry>>> accessLog(String id) async => Ok([
+        AccessEntry(DateTime.now().subtract(const Duration(hours: 3)), 'Kojo Lab Scientist', 'lab', 'Worked on your lab test', 'Asafo Hospital (Main)', false),
+        AccessEntry(DateTime.now().subtract(const Duration(hours: 4)), 'Dr. Kwame Mensah', 'doctor', 'Viewed your visit record', 'Asafo Hospital (Main)', false),
+        AccessEntry(DateTime.now().subtract(const Duration(hours: 4, minutes: 20)), 'Abena Front Desk', 'front_desk', 'Viewed your details', 'Asafo Hospital (Main)', false),
+      ]);
   var _queuePolls = 0;
 
   static final _profiles = [
