@@ -10,17 +10,17 @@ class WardRoundView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<WardRoundViewModel>(
-        create: (c) => WardRoundViewModel(AppScope.of(c).ipd),
+        create: (c) => WardRoundViewModel(AppScope.of(c).ipd)..load(),
         builder: (context, vm) => ListView(padding: const EdgeInsets.all(NkwaSpace.lg), children: [
           PageHeader(
             title: 'Ward round',
             description: vm.overdueTotal == 0 ? 'Inpatients and their medication rounds.' : '${vm.overdueTotal} overdue dose(s) need attention.',
             actions: [IconButton(onPressed: vm.refresh, icon: const Icon(Icons.refresh), tooltip: 'Refresh')],
           ),
-          if (!vm.loaded) const Center(child: CircularProgressIndicator()),
-          if (vm.loaded && vm.patients.isEmpty)
+          if (!vm.state.loaded) const Center(child: CircularProgressIndicator()),
+          if (vm.state.loaded && vm.state.patients.isEmpty)
             const Card(child: EmptyState(icon: Icons.bed_outlined, title: 'No inpatients', message: 'Admissions appear here.')),
-          for (final p in vm.patients)
+          for (final p in vm.state.patients)
             Padding(
               padding: const EdgeInsets.only(bottom: NkwaSpace.sm),
               child: Card(

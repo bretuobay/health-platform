@@ -1,34 +1,45 @@
 import 'package:flutter/foundation.dart';
 import 'package:nkwa_core/nkwa_core.dart';
 
+final class WardRoundState {
+  WardRoundState({List<RoundPatient> patients = const [], this.failure, this.loaded = false}) : patients = List.unmodifiable(patients);
+
+  final List<RoundPatient> patients;
+  final Failure? failure;
+  final bool loaded;
+
+  WardRoundState copyWith({List<RoundPatient>? patients, Failure? failure, bool? loaded, bool clearFailure = false}) => WardRoundState(
+    patients: patients ?? this.patients,
+    failure: clearFailure ? null : failure ?? this.failure,
+    loaded: loaded ?? this.loaded);
+}
+
 class WardRoundViewModel extends ChangeNotifier {
-  WardRoundViewModel(this._ipd) {
-    refresh();
-  }
+  WardRoundViewModel(this._ipd);
 
   final IpdRepository _ipd;
-  List<RoundPatient> patients = const [];
-  Failure? failure;
-  bool loaded = false;
+  WardRoundState _state = WardRoundState();
+  WardRoundState get state => _state;
+  void _emit(WardRoundState state) { _state = state; notifyListeners(); }
 
-  int get overdueTotal => patients.fold(0, (t, p) => t + p.overdue);
+  int get overdueTotal => state.patients.fold(0, (t, p) => t + p.overdue);
+
+  Future<void> load() => refresh();
 
   Future<void> refresh() async {
     switch (await _ipd.round()) {
       case Ok(:final value):
         // Overdue first, then due now, then by bed.
-        patients = [...value]..sort((a, b) {
+        final patients = [...value]..sort((a, b) {
             final o = b.overdue.compareTo(a.overdue);
             if (o != 0) return o;
             final d = b.dueNow.compareTo(a.dueNow);
             return d != 0 ? d : '${a.ward}${a.bed}'.compareTo('${b.ward}${b.bed}');
           });
-        failure = null;
+        _emit(state.copyWith(patients: patients, clearFailure: true, loaded: true));
       case Err(failure: final f):
-        failure = f;
+        _emit(state.copyWith(failure: f, loaded: true));
     }
-    loaded = true;
-    notifyListeners();
   }
 }
 
