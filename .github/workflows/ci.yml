@@ -1,0 +1,58 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Needs: secret NEON_API_KEY, variable NEON_PROJECT_ID (nkwa-health-dev).
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: apps/api/go.mod, cache-dependency-path: apps/api/go.sum }
+      - name: Neon branch for this run
+        id: neon
+        uses: neondatabase/create-branch-action@v5
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch_name: ci/${{ github.run_id }}
+          database: nkwa
+          role: nkwa_owner
+          api_key: ${{ secrets.NEON_API_KEY }}
+      - name: Migrate + seed
+        env: { DB: "${{ steps.neon.outputs.db_url }}" }
+        run: |
+          for f in db/migrations/*.up.sql; do psql "$DB" -v ON_ERROR_STOP=1 -q -f "$f"; done
+          psql "$DB" -v ON_ERROR_STOP=1 -q -f db/seed.sql
+      - name: Test
+        working-directory: apps/api
+        env: { TEST_DATABASE_URL: "${{ steps.neon.outputs.db_url }}" }
+        run: go vet ./... && go test -race ./...
+      - name: Delete Neon branch
+        if: always()
+        uses: neondatabase/delete-branch-action@v3
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch: ci/${{ github.run_id }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: dart test
+        working-directory: packages/nkwa_core
+      - run: flutter test
+        working-directory: apps/clinic
+      - run: flutter build web --release
+        working-directory: apps/clinic
