@@ -13,17 +13,17 @@ class QueueBoardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<QueueBoardViewModel>(
-        create: (c) => QueueBoardViewModel(AppScope.of(c).queue),
+        create: (c) => QueueBoardViewModel(AppScope.of(c).queue)..load(),
         builder: (context, vm) {
           final text = Theme.of(context).textTheme;
-          final b = vm.board;
+          final b = vm.state.board;
           return Padding(
             padding: const EdgeInsets.all(NkwaSpace.lg),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
-                Expanded(child: Semantics(header: true, child: Text(servicePoints[vm.servicePoint] ?? vm.servicePoint, style: text.headlineMedium))),
+                Expanded(child: Semantics(header: true, child: Text(servicePoints[vm.state.servicePoint] ?? vm.state.servicePoint, style: text.headlineMedium))),
                 DropdownButton<String>(
-                  value: vm.servicePoint,
+                  value: vm.state.servicePoint,
                   underline: const SizedBox.shrink(),
                   onChanged: (v) => vm.selectServicePoint(v!),
                   items: [for (final e in servicePoints.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
@@ -35,7 +35,7 @@ class QueueBoardView extends StatelessWidget {
               else
                 Expanded(
                   child: LayoutBuilder(builder: (context, c) {
-                    final serving = _NowServing(b.nowServing, highlight: vm.lastCalled);
+                    final serving = _NowServing(b.nowServing, highlight: vm.state.lastCalled);
                     final waiting = _Waiting(b.waiting);
                     return c.maxWidth >= 840
                         ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -50,9 +50,9 @@ class _WorklistViewState extends State<WorklistView> {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<QueueBoardViewModel>(
-        create: (c) => QueueBoardViewModel(AppScope.of(c).queue),
+        create: (c) => QueueBoardViewModel(AppScope.of(c).queue)..load(),
         builder: (context, vm) {
-          final b = vm.board;
+          final b = vm.state.board;
           final text = Theme.of(context).textTheme;
           final mine = b?.nowServing.where((t) => t.room == room).toList() ?? const [];
           return ListView(padding: const EdgeInsets.all(NkwaSpace.lg), children: [
