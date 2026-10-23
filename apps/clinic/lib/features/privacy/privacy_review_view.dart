@@ -3,40 +3,7 @@ import 'package:nkwa_core/nkwa_core.dart';
 import 'package:nkwa_ui/nkwa_ui.dart';
 
 import '../../app/app_scope.dart';
-
-class PrivacyReviewViewModel extends ChangeNotifier {
-  PrivacyReviewViewModel(this._security) {
-    load();
-  }
-
-  final SecurityRepository _security;
-  List<AccessGrant> grants = const [];
-  bool loaded = false;
-  Failure? failure;
-
-  Future<void> load() async {
-    switch (await _security.pendingReviews()) {
-      case Ok(:final value):
-        grants = value;
-        failure = null;
-      case Err(failure: final f):
-        failure = f;
-    }
-    loaded = true;
-    notifyListeners();
-  }
-
-  Future<bool> review(AccessGrant g, {required bool appropriate, String? note}) async {
-    final r = await _security.review(g.id, appropriate: appropriate, note: note);
-    if (r case Err(failure: final f)) {
-      failure = f;
-      notifyListeners();
-      return false;
-    }
-    await load();
-    return true;
-  }
-}
+import 'privacy_review_view_model.dart';
 
 /// Privacy officer's queue of emergency (break-the-glass) accesses.
 class PrivacyReviewView extends StatelessWidget {
@@ -64,7 +31,7 @@ class PrivacyReviewView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<PrivacyReviewViewModel>(
-        create: (c) => PrivacyReviewViewModel(AppScope.of(c).security),
+        create: (c) => PrivacyReviewViewModel(AppScope.of(c).security)..load(),
         builder: (context, vm) {
           final t = Theme.of(context).textTheme;
           return ListView(padding: const EdgeInsets.all(NkwaSpace.lg), children: [
@@ -73,10 +40,10 @@ class PrivacyReviewView extends StatelessWidget {
               description: 'Emergency accesses to records outside a care relationship. Review each one.',
               actions: [IconButton(onPressed: vm.load, icon: const Icon(Icons.refresh), tooltip: 'Refresh')],
             ),
-            if (vm.failure case final f?) Text(f.message, style: TextStyle(color: context.ui.danger)),
-            if (vm.loaded && vm.grants.isEmpty)
+            if (vm.state.failure case final f?) Text(f.message, style: TextStyle(color: context.ui.danger)),
+            if (vm.state.loaded && vm.state.grants.isEmpty)
               const Card(child: EmptyState(icon: Icons.verified_user_outlined, title: 'Nothing to review')),
-            for (final g in vm.grants)
+            for (final g in vm.state.grants)
               Card(
                 margin: const EdgeInsets.only(bottom: NkwaSpace.sm),
                 child: Padding(
