@@ -13,28 +13,28 @@ class DashboardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<DashboardViewModel>(
-        create: (c) => DashboardViewModel(AppScope.of(c).reports),
+        create: (c) => DashboardViewModel(AppScope.of(c).reports)..load(),
         builder: (context, vm) {
-          final d = vm.data;
+          final d = vm.state.data;
           return ListView(padding: const EdgeInsets.all(NkwaSpace.lg), children: [
             PageHeader(
               eyebrow: 'Insight',
               title: 'Hospital dashboard',
               description: d == null
                   ? 'Loading…'
-                  : '${vm.targetsMet} of ${vm.targetsMeasured} measured targets met · last ${vm.days} days',
+                  : '${vm.targetsMet} of ${vm.targetsMeasured} measured targets met · last ${vm.state.days} days',
               actions: [
                 SegmentedButton<int>(
                   segments: const [ButtonSegment(value: 7, label: Text('7 days')), ButtonSegment(value: 30, label: Text('30 days'))],
-                  selected: {vm.days},
+                  selected: {vm.state.days},
                   onSelectionChanged: (s) => vm.setDays(s.first),
                 ),
                 const SizedBox(width: NkwaSpace.sm),
                 OutlinedButton.icon(onPressed: () => _dhims2(context, vm), icon: const Icon(Icons.download), label: const Text('DHIMS2')),
               ],
             ),
-            if (vm.failure case final f?) Text(f.message, style: TextStyle(color: context.ui.danger)),
-            if (d == null && vm.failure == null) const Center(child: CircularProgressIndicator()),
+            if (vm.state.failure case final f?) Text(f.message, style: TextStyle(color: context.ui.danger)),
+            if (d == null && vm.state.failure == null) const Center(child: CircularProgressIndicator()),
             if (d != null) ...[
               const SectionHeader('PRD success metrics', style: SectionStyle.heading),
               StatGrid(children: [for (final t in d.targets) _target(t)]),
@@ -143,7 +143,7 @@ class _ChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final asTable = vm.tables.contains(id);
+    final asTable = vm.state.tables.contains(id);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(NkwaSpace.md),
