@@ -2,7 +2,16 @@ import 'package:flutter/foundation.dart';
 import 'package:nkwa_core/nkwa_core.dart';
 
 final class PharmacyState {
-  PharmacyState({List<Prescription> queue = const [], List<StockItem> stock = const [], this.failure, this.busyOrder, Map<String, List<(String, int)>> dispensed = const {}}) : queue = List.unmodifiable(queue), stock = List.unmodifiable(stock), dispensed = Map.unmodifiable(dispensed.map((id, batches) => MapEntry(id, List<(String, int)>.unmodifiable(batches))));
+  PharmacyState({
+    List<Prescription> queue = const [],
+    List<StockItem> stock = const [],
+    this.failure,
+    this.busyOrder,
+    Map<String, List<(String, int)>> dispensed = const {},
+  }) : queue = List.unmodifiable(queue),
+       stock = List.unmodifiable(stock),
+       dispensed = Map.unmodifiable(dispensed.map((id, batches) =>
+           MapEntry(id, List<(String, int)>.unmodifiable(batches))));
 
   final List<Prescription> queue;
   final List<StockItem> stock;
@@ -10,12 +19,21 @@ final class PharmacyState {
   final String? busyOrder;
   final Map<String, List<(String, int)>> dispensed;
 
-  PharmacyState copyWith({List<Prescription>? queue, List<StockItem>? stock, Failure? failure, String? busyOrder, Map<String, List<(String, int)>>? dispensed, bool clearFailure = false, bool clearBusyOrder = false}) => PharmacyState(
+  PharmacyState copyWith({
+    List<Prescription>? queue,
+    List<StockItem>? stock,
+    Failure? failure,
+    String? busyOrder,
+    Map<String, List<(String, int)>>? dispensed,
+    bool clearFailure = false,
+    bool clearBusyOrder = false,
+  }) => PharmacyState(
     queue: queue ?? this.queue,
     stock: stock ?? this.stock,
     failure: clearFailure ? null : failure ?? this.failure,
     busyOrder: clearBusyOrder ? null : busyOrder ?? this.busyOrder,
-    dispensed: dispensed ?? this.dispensed);
+    dispensed: dispensed ?? this.dispensed,
+  );
 }
 
 class PharmacyViewModel extends ChangeNotifier {
@@ -30,13 +48,13 @@ class PharmacyViewModel extends ChangeNotifier {
 
   Future<void> load() => refresh();
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool finishDispense = false}) async {
     final (q, s) = (await _pharmacy.queue(), await _pharmacy.stock());
     final failure = switch ((q, s)) { (Err(failure: final f), _) || (_, Err(failure: final f)) => f, _ => null };
     _emit(state.copyWith(
       queue: switch (q) { Ok(:final value) => value, _ => null },
       stock: switch (s) { Ok(:final value) => value, _ => null },
-      failure: failure, clearFailure: failure == null));
+      failure: failure, clearFailure: failure == null, clearBusyOrder: finishDispense));
   }
 
   Future<String?> dispense(Prescription rx) async {
@@ -49,8 +67,7 @@ class PharmacyViewModel extends ChangeNotifier {
       case Err(failure: final f):
         _emit(state.copyWith(failure: f));
     }
-    _emit(state.copyWith(clearBusyOrder: true));
-    await refresh();
+    await refresh(finishDispense: true);
     return message;
   }
 
