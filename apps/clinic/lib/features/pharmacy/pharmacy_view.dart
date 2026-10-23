@@ -10,11 +10,8 @@ class PharmacyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<PharmacyViewModel>(
-        create: (c) => PharmacyViewModel(AppScope.of(c).pharmacy),
+        create: (c) => PharmacyViewModel(AppScope.of(c).pharmacy)..load(),
         builder: (context, vm) {
-          if (vm.takeToast() case final t?) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t))));
-          }
           final canStock = AppScope.of(context).profile.can('pharmacy:stock');
           return DefaultTabController(
             length: canStock ? 2 : 1,
@@ -26,7 +23,7 @@ class PharmacyView extends StatelessWidget {
                   description: 'Dispense first-expiry-first-out. Expired stock is never issued.',
                   actions: [IconButton(onPressed: vm.refresh, icon: const Icon(Icons.refresh), tooltip: 'Refresh')],
                 ),
-                if (vm.failure case final f?) ...[
+                if (vm.state.failure case final f?) ...[
                   Text(f.message, style: TextStyle(color: context.ui.danger)),
                   const SizedBox(height: NkwaSpace.sm),
                 ],
@@ -37,7 +34,7 @@ class PharmacyView extends StatelessWidget {
                     isScrollable: wide,
                     tabAlignment: wide ? TabAlignment.start : TabAlignment.fill,
                     tabs: [
-                      Tab(text: 'Prescriptions (${vm.queue.length})'),
+                      Tab(text: 'Prescriptions (${vm.state.queue.length})'),
                       if (canStock) Tab(text: vm.alertCount == 0 ? 'Stock' : 'Stock · ${vm.alertCount} alerts'),
                     ],
                   );
@@ -51,21 +48,28 @@ class PharmacyView extends StatelessWidget {
       );
 }
 
+Future<void> _showOutcome(BuildContext context, Future<String?> action) async {
+  final message = await action;
+  if (message != null && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
 class _Queue extends StatelessWidget {
   const _Queue(this.vm);
   final PharmacyViewModel vm;
 
   @override
   Widget build(BuildContext context) {
-    if (vm.queue.isEmpty) {
+    if (vm.state.queue.isEmpty) {
       return const Card(child: EmptyState(icon: Icons.medication_outlined, title: 'No prescriptions waiting'));
     }
     final t = Theme.of(context).textTheme;
     return ListView.separated(
-      itemCount: vm.queue.length,
+      itemCount: vm.state.queue.length,
       separatorBuilder: (_, __) => const SizedBox(height: NkwaSpace.sm),
       itemBuilder: (context, i) {
-        final rx = vm.queue[i];
+        final rx = vm.state.queue[i];
         final owes = rx.payer == Payer.cash && rx.balance.value > 0;
         return Card(
           child: Padding(
@@ -89,8 +93,8 @@ class _Queue extends StatelessWidget {
               ),
               const SizedBox(width: NkwaSpace.md),
               FilledButton.icon(
-                onPressed: vm.busyOrder != null || !rx.inStock ? null : () => vm.dispense(rx),
-                icon: vm.busyOrder == rx.orderId
+                onPressed: vm.state.busyOrder != null || !rx.inStock ? null : () => _showOutcome(context, vm.dispense(rx)),
+                icon: vm.state.busyOrder == rx.orderId
                     ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.check),
                 label: const Text('Dispense'),
@@ -143,7 +147,11 @@ class _Stock extends StatelessWidget {
               onPressed: () async {
                 final q = int.tryParse(qty.text);
                 if (batch.text.trim().isEmpty || q == null || exp == null) return;
-                if (await vm.receive(item, batch.text.trim(), exp!, q) && c.mounted) Navigator.pop(c);
+                final message = await vm.receive(item, batch.text.trim(), exp!, q);
+                if (message != null && c.mounted) Navigator.pop(c);
+                if (message != null && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+                }
               },
               child: const Text('Receive'),
             ),
@@ -156,7 +164,7 @@ class _Stock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final items = [...vm.stock]..sort((a, b) => b.alerts.length.compareTo(a.alerts.length));
+    final items = [...vm.state.stock]..sort((a, b) => b.alerts.length.compareTo(a.alerts.length));
     return ListView.separated(
       itemCount: items.length,
       separatorBuilder: (_, __) => const SizedBox(height: NkwaSpace.sm),

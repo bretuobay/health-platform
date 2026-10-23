@@ -51,13 +51,13 @@ void main() {
     final (w, _) = await seenPatient();
     final vm = PharmacyViewModel(w.ops);
     await vm.refresh();
-    final rx = vm.queue.single;
+    final rx = vm.state.queue.single;
     expect(rx.drug, contains('Artemether'));
-    final al = vm.stock.firstWhere((s) => s.code == 'DRG-AL');
+    final al = vm.state.stock.firstWhere((s) => s.code == 'DRG-AL');
     expect(al.alerts, containsAll([StockAlert.expiringSoon, StockAlert.expiredOnShelf]));
     await vm.dispense(rx);
-    expect(vm.dispensed[rx.orderId], [('AL-2407', 24)]); // nearest non-expired batch
-    expect(vm.queue, isEmpty);
+    expect(vm.state.dispensed[rx.orderId], [('AL-2407', 24)]); // nearest non-expired batch
+    expect(vm.state.queue, isEmpty);
   });
 
   test('claims: finished NHIS visit → ready claim → export → rejected with a code', () async {
