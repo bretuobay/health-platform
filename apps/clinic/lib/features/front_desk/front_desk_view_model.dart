@@ -14,7 +14,20 @@ TokenPriority suggestedPriority(Patient p, DateTime now) {
 enum FrontDeskStep { find, register, checkIn, done }
 
 final class FrontDeskState {
-  FrontDeskState({this.step = FrontDeskStep.find, this.query = '', this.busy = false, List<Patient> results = const [], this.searched = false, this.failure, this.pendingRegistration, this.duplicates, this.selected, this.servicePoint = 'OPD-GEN', this.priority = TokenPriority.normal, this.issued}) : results = List.unmodifiable(results);
+  FrontDeskState({
+    this.step = FrontDeskStep.find,
+    this.query = '',
+    this.busy = false,
+    List<Patient> results = const [],
+    this.searched = false,
+    this.failure,
+    this.pendingRegistration,
+    this.duplicates,
+    this.selected,
+    this.servicePoint = 'OPD-GEN',
+    this.priority = TokenPriority.normal,
+    this.issued,
+  }) : results = List.unmodifiable(results);
 
   final FrontDeskStep step;
   final String query;
@@ -29,7 +42,25 @@ final class FrontDeskState {
   final TokenPriority priority;
   final QueueToken? issued;
 
-  FrontDeskState copyWith({FrontDeskStep? step, String? query, bool? busy, List<Patient>? results, bool? searched, Failure? failure, Registration? pendingRegistration, PossibleDuplicates? duplicates, Patient? selected, String? servicePoint, TokenPriority? priority, QueueToken? issued, bool clearFailure = false, bool clearPendingRegistration = false, bool clearDuplicates = false, bool clearSelected = false, bool clearIssued = false}) => FrontDeskState(
+  FrontDeskState copyWith({
+    FrontDeskStep? step,
+    String? query,
+    bool? busy,
+    List<Patient>? results,
+    bool? searched,
+    Failure? failure,
+    Registration? pendingRegistration,
+    PossibleDuplicates? duplicates,
+    Patient? selected,
+    String? servicePoint,
+    TokenPriority? priority,
+    QueueToken? issued,
+    bool clearFailure = false,
+    bool clearPendingRegistration = false,
+    bool clearDuplicates = false,
+    bool clearSelected = false,
+    bool clearIssued = false,
+  }) => FrontDeskState(
     step: step ?? this.step,
     query: query ?? this.query,
     busy: busy ?? this.busy,
@@ -41,7 +72,8 @@ final class FrontDeskState {
     selected: clearSelected ? null : selected ?? this.selected,
     servicePoint: servicePoint ?? this.servicePoint,
     priority: priority ?? this.priority,
-    issued: clearIssued ? null : issued ?? this.issued);
+    issued: clearIssued ? null : issued ?? this.issued,
+  );
 }
 
 /// Find-or-register → check-in → token. Target: under 3 minutes (PRD).
