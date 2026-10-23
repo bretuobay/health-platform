@@ -1,0 +1,79 @@
+# Nkwa Health: Roadmap
+
+Status 2026-10-23. Maps the PRD's P0/P1/P2 modules to build phases. Phase 0 is done; **Phase 1 is next**.
+
+## Where we are (Phase 0: foundation) ✅
+
+| PRD item | State |
+|---|---|
+| Patient registration & MPI (P0) | Search, register, Ghana Card / NHIS / phone dedupe, MRN numbering. **Missing:** QR card printing, insurance details, consents, allergies |
+| Appointments & queue (P0) | Walk-in tokens, priority lanes, live board (SSE), clinician worklist. **Missing:** doctor schedules, booked appointments, SMS |
+| Cross-cutting | RLS multi-tenancy, audit of reads/writes, JWKS auth port, Baobab UI, demo mode |
+| Infra | None: no seed script, no CI, no deploy |
+
+## Phase 1: "Doctor can see a patient end to end" (OPD journey 1, steps 3–4)
+
+Goal: the PRD's outpatient journey works with no paper and no re-keying, from token to a paid bill. This proves the most important cross-context seam: **order placed → charge created**.
+
+### Scope
+1. **Dev foundation** (do first, it unblocks everything)
+   - `db/seed.sql`: one tenant, two facilities, a staff user per role, `role_permissions`. `make dev` runs Postgres (docker) + migrate + seed + API + Flutter.
+   - Migration runner (`golang-migrate`) and CI (GitHub Actions: `go test`, `flutter analyze/test`, migrations against a Neon branch per PR).
+   - API integration tests on a real Postgres (testcontainers), including an **RLS leak test**: tenant A must never read tenant B.
+2. **`encounter` context (OPD/EMR)**
+   - Encounter opens when a token is called (`queue.TokenCalled` → `encounter.Open`).
+   - Vitals (BP, temp, pulse, SpO₂, weight; flags out-of-range values), clinical notes using **SOAP templates** configurable per hospital, ICD-10 diagnosis search (WHO ICD-10 seeded table, trigram search).
+   - History timeline: previous encounters, diagnoses and vitals for this patient.
+3. **Orders**
+   - Lab and imaging orders (catalogue per hospital) and e-prescriptions (drug catalogue, dose/frequency/duration).
+   - Allergy check on prescribe (blocks, with an override reason). Drug-interaction checks wait for Phase 2 pharmacy.
+4. **`billing` context v1**
+   - The **outbox pattern** lands here: `encounter.OrderPlaced` → outbox row in the same transaction → relay → `billing.CaptureCharge`. A unit test proves no order can exist without its charge.
+   - Tariffs per hospital (cash vs NHIS price), patient bill per encounter, cash payments, receipts.
+   - Paystack MoMo/card behind a `payments.Provider` port (Hubtel adapter later, same pattern as `@eco/billing`).
+5. **Flutter**
+   - Consult screen for **tablets**: patient banner (age, allergies, NHIS status), vitals, note, diagnosis, orders, all on one screen in ≤ 3 taps per action.
+   - Billing desk screen: open bills, take a payment, print a receipt.
+   - **Offline outbox v1:** registration and vitals queue locally (UUIDv7 IDs) and sync when back online. Uses the existing `OfflineBanner`.
+
+### Architecture decisions for Phase 1
+- **The event bus starts in-process.** The outbox relay is a goroutine polling `outbox_events` (`FOR UPDATE SKIP LOCKED`). Pub/Sub comes later, once a second service exists. Contexts still only talk through events, so moving to Pub/Sub later is a change to the relay only.
+- **Clinical data model is FHIR-shaped but not FHIR-stored.** Observations carry a LOINC code and orders carry a status lifecycle close to FHIR `ServiceRequest`, so the Phase 4 FHIR API is just a mapping layer.
+- **Templates are data, not code:** JSON schema rows per hospital, rendered by one generic Flutter form renderer. This is the PRD's "configurable templates without code changes".
+- **Money is integer pesewas** (`int64`) with an ISO currency code. No floats, anywhere.
+
+### Critique / risks
+- **Scope creep in the EMR** is the biggest risk. Notes, vitals and orders are enough; specialty templates, voice dictation and problem lists are Phase 3.
+- **Billing before claims**: NHIS claims (Phase 2) need diagnosis + G-DRG codes on the encounter. Store ICD-10 now and add the G-DRG mapping column now, even though it stays empty, so claims don't need a migration later.
+- **Alternative considered:** building billing as charge capture only, with no payments in Phase 1. Rejected, because the PRD's revenue-leakage metric needs "pays once" working early, and MoMo is how Ghanaians pay.
+
+### Exit criteria (demo-able)
+Walk-in → token → doctor calls → vitals + note + diagnosis + lab order + prescription → bill shows consultation + lab + drugs automatically → patient pays by MoMo (Paystack test mode) → receipt. Everything appears in the patient's timeline and the audit log.
+
+## Phase 2: Lab, pharmacy, NHIS (finishes the outpatient P0 modules)
+- **LIS:** order worklist, sample barcodes (print + scan), result entry with reference ranges, critical-value alerts (push + SMS to the ordering doctor), doctor sign-off. Analyzer HL7/ASTM import as a separate Cloud Run job for the top 2 analyzers.
+- **Pharmacy & inventory:** dispense against e-prescriptions, batch/expiry (FEFO), stock levels, reorder alerts, purchase orders, drug-interaction checks (open dataset, e.g. DDInter), returns.
+- **NHIS claims:** eligibility check at registration, G-DRG mapping, monthly claim batch export in the NHIA claim-it format, a denial worklist with reason codes. Private HMOs as a second payer type.
+- **SMS** (Hubtel / Arkesel via the `@eco/sms` pattern): token issued, almost your turn, results ready.
+
+## Phase 3: Inpatient (IPD, P0)
+- ADT: admission from OPD/ER, transfer, discharge; a **live bed board** by ward and class, with bed status flowing occupied → cleaning → available in real time.
+- Deposits and pre-authorization at admission; daily accruals (room, nursing, consumables).
+- Nursing on tablets: vitals rounds, **medication administration record** (scheduled doses, missed-dose alerts), nursing notes, handover. Offline-first, append-only writes.
+- Discharge workflow targeting ≤ 90 min: summary, final bill, pharmacy returns, all tracked on a discharge checklist.
+
+## Phase 4: Visibility & patients (P1)
+- Admin dashboards: occupancy, OPD wait times (straight from queue timestamps, i.e. the PRD's headline metric), revenue, leakage (orders without charges should be 0 by design), claim denial rate. Scheduled CSV/PDF reports, DHIMS2 monthly exports.
+- **Patient app** (`apps/patient`, Flutter, reusing `nkwa_core`/`nkwa_ui`): booking, live token tracking, results and prescriptions, MoMo bill payment, family profiles. Phone OTP via eco `apps/accounts`.
+- FHIR R4 read API (Patient, Encounter, Observation, MedicationRequest).
+
+## Phase 5: Hardening & GA
+- Terraform: Cloud Run, Pub/Sub, Secret Manager, Cloud Armor; uptime SLOs; RPO 15 min (Neon PITR) / RTO 4 h runbook.
+- Break-the-glass flow + audit review queue, consent capture/withdrawal, session timeout on shared terminals, MFA for staff.
+- External penetration test (PRD Gate 2). Data-residency decision executed (Neon EU vs Cloud SQL `africa-south1`).
+- P2: HR rosters, leave, credential-expiry alerts.
+
+## Decisions needed from you before Phase 1
+1. **Data residency**: are EU-hosted Neon dev/pilot databases acceptable for now? (Recommend: yes for dev, decide before the first real patient.)
+2. **Payments provider order**: Paystack first (matches the ecosystem), Hubtel second? (Recommend: yes.)
+3. **Identity for staff**: Neon Auth now, or wire eco `apps/accounts` from day one? (Recommend: Neon Auth now; the JWKS port makes switching cheap.)

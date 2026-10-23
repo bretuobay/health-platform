@@ -24,6 +24,8 @@ flutter run -d chrome --dart-define=API_URL=http://localhost:8080/ --dart-define
 
 ## Next
 
+Full phase plan: [`docs/roadmap.md`](docs/roadmap.md).
+
 1. Offline outbox (append-only writes, UUIDv7) for registration and bedside charting
 2. `encounter` context: notes, vitals, ICD-10, orders → outbox event → `billing` auto-charge
 3. Billing: NHIS G-DRG tariffs + claim-it export; Paystack MoMo/card behind the payments port
