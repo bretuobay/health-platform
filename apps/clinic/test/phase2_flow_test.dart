@@ -65,7 +65,7 @@ void main() {
     expect((await w.clinic.close(encId)), isA<Ok<void>>());
     final vm = ClaimsViewModel(w.ops, clock: () => DateTime(2026, 10, 23));
     await vm.refresh();
-    final c = vm.claims.single;
+    final c = vm.state.claims.single;
     // FBC has no NHIS code in the demo tariff → draft with one issue.
     expect(c.status, ClaimStatus.draft);
     expect(c.issues.single, contains('Full blood count'));

@@ -28,14 +28,11 @@ class ClaimsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<ClaimsViewModel>(
-        create: (c) => ClaimsViewModel(AppScope.of(c).claims),
+        create: (c) => ClaimsViewModel(AppScope.of(c).claims)..load(),
         builder: (context, vm) {
-          if (vm.takeToast() case final t?) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t))));
-          }
           final wide = MediaQuery.sizeOf(context).width >= NkwaBreakpoint.lg;
           final list = _List(vm);
-          final detail = vm.selected == null
+          final detail = vm.state.selected == null
               ? const Card(child: EmptyState(icon: Icons.assignment_outlined, title: 'Select a claim',
                   message: 'Claims are created automatically when an NHIS consultation is finished.'))
               : _Detail(vm);
@@ -47,23 +44,23 @@ class ClaimsView extends StatelessWidget {
                 description: 'Fix issues before submission, export the monthly batch, record NHIA\'s response.',
                 actions: [
                   FilledButton.icon(
-                    onPressed: vm.busy || vm.count(ClaimStatus.ready) == 0 ? null : () => _export(context, vm),
+                    onPressed: vm.state.busy || vm.count(ClaimStatus.ready) == 0 ? null : () => _export(context, vm),
                     icon: const Icon(Icons.upload_file),
                     label: Text('Export ${vm.period} (${vm.count(ClaimStatus.ready)} · ${vm.readyTotal.cedis})'),
                   ),
                 ],
               ),
-              if (vm.failure case final f?) ...[
+              if (vm.state.failure case final f?) ...[
                 Text(f.message, style: TextStyle(color: context.ui.danger)),
                 const SizedBox(height: NkwaSpace.sm),
               ],
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(children: [
-                  ChoiceChip(label: Text('All (${vm.claims.length})'), selected: vm.filter == null, onSelected: (_) => vm.setFilter(null)),
+                  ChoiceChip(label: Text('All (${vm.state.claims.length})'), selected: vm.state.filter == null, onSelected: (_) => vm.setFilter(null)),
                   for (final s in ClaimStatus.values) ...[
                     const SizedBox(width: NkwaSpace.sm),
-                    ChoiceChip(label: Text('${_label(s)} (${vm.count(s)})'), selected: vm.filter == s, onSelected: (_) => vm.setFilter(s)),
+                    ChoiceChip(label: Text('${_label(s)} (${vm.count(s)})'), selected: vm.state.filter == s, onSelected: (_) => vm.setFilter(s)),
                   ],
                 ]),
               ),
@@ -75,7 +72,7 @@ class ClaimsView extends StatelessWidget {
                         const SizedBox(width: NkwaSpace.md),
                         Expanded(child: SingleChildScrollView(child: detail)),
                       ])
-                    : vm.selected == null
+                    : vm.state.selected == null
                         ? list
                         : ListView(children: [
                             TextButton.icon(onPressed: vm.clearSelection, icon: const Icon(Icons.arrow_back), label: const Text('All claims')),
@@ -88,8 +85,8 @@ class ClaimsView extends StatelessWidget {
       );
 
   Future<void> _export(BuildContext context, ClaimsViewModel vm) async {
-    await vm.export();
-    final csv = vm.lastExport;
+    await _showOutcome(context, vm.export());
+    final csv = vm.state.lastExport;
     if (csv == null || !context.mounted) return;
     await showDialog<void>(
       context: context,
@@ -121,6 +118,13 @@ class ClaimsView extends StatelessWidget {
   }
 }
 
+Future<void> _showOutcome(BuildContext context, Future<String?> action) async {
+  final message = await action;
+  if (message != null && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
 class _List extends StatelessWidget {
   const _List(this.vm);
   final ClaimsViewModel vm;
@@ -136,7 +140,7 @@ class _List extends StatelessWidget {
         itemBuilder: (context, i) {
           final c = rows[i];
           return ListTile(
-            selected: vm.selected?.id == c.id,
+            selected: vm.state.selected?.id == c.id,
             onTap: () => vm.select(c),
             title: Text(c.patientName),
             subtitle: Text('${c.nhisNumber} · ${MaterialLocalizations.of(context).formatShortDate(c.attendedOn)}'
@@ -168,7 +172,7 @@ class _Detail extends StatelessWidget {
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             DropdownButtonFormField<String>(
               decoration: const InputDecoration(labelText: 'Reason code'),
-              items: [for (final e in vm.reasons.entries) DropdownMenuItem(value: e.key, child: Text('${e.key} · ${e.value}'))],
+              items: [for (final e in vm.state.reasons.entries) DropdownMenuItem(value: e.key, child: Text('${e.key} · ${e.value}'))],
               onChanged: (v) => set(() => code = v),
             ),
             const SizedBox(height: NkwaSpace.s3),
@@ -181,12 +185,15 @@ class _Detail extends StatelessWidget {
         ),
       ),
     );
-    if (ok == true) await vm.outcome(ClaimStatus.rejected, code: code, note: note.text.trim().isEmpty ? null : note.text.trim());
+    if (ok == true && context.mounted) {
+      await _showOutcome(context,
+          vm.outcome(ClaimStatus.rejected, code: code, note: note.text.trim().isEmpty ? null : note.text.trim()));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = vm.selected!;
+    final c = vm.state.selected!;
     final t = Theme.of(context).textTheme;
     final editable = c.status == ClaimStatus.draft || c.status == ClaimStatus.ready || c.status == ClaimStatus.rejected;
     return Card(
@@ -206,7 +213,7 @@ class _Detail extends StatelessWidget {
             const SizedBox(height: NkwaSpace.md),
             _AlertStrip(
               color: context.ui.danger,
-              text: 'Rejected ${c.rejectionCode}: ${vm.reasons[c.rejectionCode] ?? ''}${c.rejectionNote != null ? ' · ${c.rejectionNote}' : ''}',
+              text: 'Rejected ${c.rejectionCode}: ${vm.state.reasons[c.rejectionCode] ?? ''}${c.rejectionNote != null ? ' · ${c.rejectionNote}' : ''}',
             ),
           ],
           if (c.issues.isNotEmpty) ...[
@@ -242,13 +249,13 @@ class _Detail extends StatelessWidget {
           const SizedBox(height: NkwaSpace.lg),
           Wrap(spacing: NkwaSpace.sm, runSpacing: NkwaSpace.sm, alignment: WrapAlignment.end, children: [
             if (editable)
-              OutlinedButton.icon(onPressed: vm.busy ? null : vm.revalidate, icon: const Icon(Icons.refresh), label: const Text('Re-check')),
+              OutlinedButton.icon(onPressed: vm.state.busy ? null : () => _showOutcome(context, vm.revalidate()), icon: const Icon(Icons.refresh), label: const Text('Re-check')),
             if (c.status == ClaimStatus.submitted) ...[
-              OutlinedButton(onPressed: vm.busy ? null : () => _reject(context), child: const Text('Rejected…')),
-              FilledButton(onPressed: vm.busy ? null : () => vm.outcome(ClaimStatus.accepted), child: const Text('Accepted')),
+              OutlinedButton(onPressed: vm.state.busy ? null : () => _reject(context), child: const Text('Rejected…')),
+              FilledButton(onPressed: vm.state.busy ? null : () => _showOutcome(context, vm.outcome(ClaimStatus.accepted)), child: const Text('Accepted')),
             ],
             if (c.status == ClaimStatus.accepted)
-              FilledButton(onPressed: vm.busy ? null : () => vm.outcome(ClaimStatus.paid), child: const Text('Mark paid')),
+              FilledButton(onPressed: vm.state.busy ? null : () => _showOutcome(context, vm.outcome(ClaimStatus.paid)), child: const Text('Mark paid')),
           ]),
         ]),
       ),
