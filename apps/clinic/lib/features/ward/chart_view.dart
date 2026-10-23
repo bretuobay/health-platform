@@ -14,14 +14,11 @@ class ChartView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<ChartViewModel>(
-        create: (c) => ChartViewModel(admissionId, AppScope.of(c).ipd),
+        create: (c) => ChartViewModel(admissionId, AppScope.of(c).ipd)..load(),
         builder: (context, vm) {
-          if (vm.takeToast() case final t?) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t))));
-          }
-          final c = vm.chart;
+          final c = vm.state.chart;
           if (c == null) {
-            return switch (vm.failure) {
+            return switch (vm.state.failure) {
               null => const Center(child: CircularProgressIndicator()),
               BreakGlassRequired(:final patientId) => Padding(
                   padding: const EdgeInsets.all(NkwaSpace.lg),
@@ -35,7 +32,7 @@ class ChartView extends StatelessWidget {
           return ListView(padding: const EdgeInsets.all(NkwaSpace.lg), children: [
             _Header(vm, c),
             const SizedBox(height: NkwaSpace.md),
-            if (vm.failure case final f?) ...[
+            if (vm.state.failure case final f?) ...[
               Text(f.message, style: TextStyle(color: context.ui.danger)),
               const SizedBox(height: NkwaSpace.sm),
             ],
@@ -49,6 +46,13 @@ class ChartView extends StatelessWidget {
           ]);
         },
       );
+}
+
+Future<void> _showOutcome(BuildContext context, Future<ChartOutcome> action) async {
+  final outcome = await action;
+  if (outcome.message != null && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(outcome.message!)));
+  }
 }
 
 class _Header extends StatelessWidget {
@@ -112,7 +116,9 @@ class _Mar extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) await vm.record(d, s, note: note.text.trim());
+    if (ok == true && context.mounted) {
+      await _showOutcome(context, vm.record(d, s, note: note.text.trim()));
+    }
   }
 
   @override
@@ -172,7 +178,7 @@ class _Mar extends StatelessWidget {
                       icon: const Icon(Icons.more_horiz), // IconButton theme: 44 px target
                     ),
                     FilledButton(
-                      onPressed: vm.busy || d.dueAt.isAfter(now.add(const Duration(hours: 1))) ? null : () => vm.record(d, DoseStatus.given),
+                      onPressed: vm.state.busy || d.dueAt.isAfter(now.add(const Duration(hours: 1))) ? null : () => _showOutcome(context, vm.record(d, DoseStatus.given)),
                       child: const Text('Given'),
                     ),
                   ] else
@@ -229,13 +235,14 @@ class _DischargePanel extends StatelessWidget {
       ),
     );
     if (ok == true) {
-      await vm.sign({...d.summary, for (final e in c.entries) e.key: e.value.text.trim()});
+      if (!context.mounted) return;
+      await _showOutcome(context, vm.sign({...d.summary, for (final e in c.entries) e.key: e.value.text.trim()}));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final d = vm.discharge;
+    final d = vm.state.discharge;
     final t = Theme.of(context).textTheme;
     final profile = AppScope.of(context).profile;
     if (d == null) return const SizedBox.shrink();
@@ -271,7 +278,7 @@ class _DischargePanel extends StatelessWidget {
           if (!d.started)
             profile.can('ipd:discharge')
                 ? FilledButton.icon(
-                    onPressed: vm.busy ? null : vm.startDischarge,
+                    onPressed: vm.state.busy ? null : () => _showOutcome(context, vm.startDischarge()),
                     icon: const Icon(Icons.logout),
                     label: const Text('Start discharge'),
                   )
@@ -279,17 +286,17 @@ class _DischargePanel extends StatelessWidget {
           else ...[
             item(d.diagnosed, 'Diagnosis recorded',
                 action: profile.can('encounter:write')
-                    ? TextButton(onPressed: () => context.go('/consult/${vm.chart!.encounterId}'), child: const Text('Add'))
+                    ? TextButton(onPressed: () => context.go('/consult/${vm.state.chart!.encounterId}'), child: const Text('Add'))
                     : null),
             item(d.signed, 'Discharge summary signed',
                 action: profile.can('ipd:discharge') ? TextButton(onPressed: () => _editSummary(context, d), child: const Text('Review & sign')) : null),
             item(d.takeHomeDone, 'Take-home medicines handed over',
-                action: TextButton(onPressed: vm.busy ? null : vm.takeHome, child: const Text('Done'))),
+                action: TextButton(onPressed: vm.state.busy ? null : () => _showOutcome(context, vm.takeHome()), child: const Text('Done'))),
             item(d.billSettled, d.billSettled ? 'Bill settled' : 'Bill: ${Pesewas(d.balancePesewas).cedis} outstanding',
                 action: TextButton(onPressed: vm.refresh, child: const Text('Check'))),
             const SizedBox(height: NkwaSpace.md),
             FilledButton.icon(
-              onPressed: vm.busy || d.missing.isNotEmpty ? null : vm.complete,
+              onPressed: vm.state.busy || d.missing.isNotEmpty ? null : () => _showOutcome(context, vm.complete()),
               icon: const Icon(Icons.task_alt),
               label: const Text('Complete discharge'),
             ),

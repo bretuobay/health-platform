@@ -49,11 +49,11 @@ void main() {
 
     final chart = ChartViewModel(admissionId, w.ops);
     await chart.refresh();
-    expect(chart.chart!.doses, isNotEmpty);
-    final first = chart.chart!.doses.first;
-    expect(await chart.record(first, DoseStatus.held), isFalse, reason: 'hold needs a reason');
-    expect(await chart.record(first, DoseStatus.given), isTrue);
-    expect(chart.chart!.doses.first.status, DoseStatus.given);
+    expect(chart.state.chart!.doses, isNotEmpty);
+    final first = chart.state.chart!.doses.first;
+    expect((await chart.record(first, DoseStatus.held)).ok, isFalse, reason: 'hold needs a reason');
+    expect((await chart.record(first, DoseStatus.given)).ok, isTrue);
+    expect(chart.state.chart!.doses.first.status, DoseStatus.given);
   });
 
   test('discharge checklist gates completion; bed goes to cleaning', () async {
@@ -61,15 +61,16 @@ void main() {
     await w.clinic.addDiagnosis(ipdEnc, 'B50.9', primary: true);
     final vm = ChartViewModel(admissionId, w.ops);
     await vm.refresh();
-    expect(await vm.startDischarge(), isTrue);
-    expect(vm.discharge!.started, isTrue);
-    expect(vm.discharge!.summary['reason'], 'Severe malaria');
-    expect(vm.discharge!.missing, ['Discharge summary signed by the doctor', 'Take-home medicines handed over']);
-    expect(await vm.sign({...vm.discharge!.summary, 'dischargeMedication': 'Complete AL course'}), isTrue);
+    expect((await vm.startDischarge()).ok, isTrue);
+    expect(vm.state.discharge!.started, isTrue);
+    expect(vm.state.discharge!.summary['reason'], 'Severe malaria');
+    expect(vm.state.discharge!.missing, ['Discharge summary signed by the doctor', 'Take-home medicines handed over']);
+    expect((await vm.sign({...vm.state.discharge!.summary, 'dischargeMedication': 'Complete AL course'})).ok, isTrue);
     await vm.takeHome();
-    expect(vm.discharge!.billSettled, isTrue, reason: 'NHIS covers the general ward nights');
-    expect(await vm.complete(), isTrue);
-    expect(vm.takeToast(), contains('within the 90-minute target'));
+    expect(vm.state.discharge!.billSettled, isTrue, reason: 'NHIS covers the general ward nights');
+    final outcome = await vm.complete();
+    expect(outcome.ok, isTrue);
+    expect(outcome.message, contains('within the 90-minute target'));
     final board = (await w.ops.board() as Ok<BedBoard>).value;
     expect(board.count(BedStatus.cleaning), 2); // the seeded one + this bed
   });

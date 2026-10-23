@@ -43,80 +43,86 @@ class WardRoundViewModel extends ChangeNotifier {
   }
 }
 
+final class ChartState {
+  ChartState({this.chart, this.discharge, this.failure, this.busy = false});
+
+  final Chart? chart;
+  final DischargeState? discharge;
+  final Failure? failure;
+  final bool busy;
+
+  ChartState copyWith({Chart? chart, DischargeState? discharge, Failure? failure, bool? busy, bool clearChart = false, bool clearDischarge = false, bool clearFailure = false}) => ChartState(
+    chart: clearChart ? null : chart ?? this.chart,
+    discharge: clearDischarge ? null : discharge ?? this.discharge,
+    failure: clearFailure ? null : failure ?? this.failure,
+    busy: busy ?? this.busy);
+}
+
+/// An action may succeed without a message (for example, starting discharge).
+typedef ChartOutcome = ({bool ok, String? message});
+
 /// Bedside chart: MAR + discharge checklist for one admission.
 class ChartViewModel extends ChangeNotifier {
-  ChartViewModel(this.admissionId, this._ipd) {
-    refresh();
-  }
+  ChartViewModel(this.admissionId, this._ipd);
 
   final String admissionId;
   final IpdRepository _ipd;
-  Chart? chart;
-  DischargeState? discharge;
-  Failure? failure;
-  bool busy = false;
-  String? toast;
+  ChartState _state = ChartState();
+  ChartState get state => _state;
+  void _emit(ChartState state) { _state = state; notifyListeners(); }
 
   /// Doses grouped by round time, so the nurse works one round at a time.
   Map<DateTime, List<Dose>> get rounds {
     final m = <DateTime, List<Dose>>{};
-    for (final d in chart?.doses ?? const <Dose>[]) {
+    for (final d in state.chart?.doses ?? const <Dose>[]) {
       (m[d.dueAt] ??= []).add(d);
     }
-    return m;
+    return Map.unmodifiable(m.map((time, doses) => MapEntry(time, List<Dose>.unmodifiable(doses))));
   }
+
+  Future<void> load() => refresh();
 
   Future<void> refresh() async {
     final (c, d) = (await _ipd.chart(admissionId), await _ipd.discharge(admissionId));
-    if (c case Ok(:final value)) chart = value;
-    if (d case Ok(:final value)) discharge = value;
-    failure = switch (c) { Err(failure: final f) => f, _ => null };
-    notifyListeners();
+    final failure = switch (c) { Err(failure: final f) => f, _ => null };
+    _emit(state.copyWith(
+      chart: switch (c) { Ok(:final value) => value, _ => null },
+      discharge: switch (d) { Ok(:final value) => value, _ => null },
+      failure: failure, clearFailure: failure == null));
   }
 
-  Future<bool> record(Dose d, DoseStatus s, {String? note}) => _act(() async {
-        final r = await _ipd.recordDose(d.id, s, note: note);
-        if (r is Ok) toast = '${d.drug}: ${s.name}';
-        return r;
-      });
+  Future<ChartOutcome> record(Dose d, DoseStatus s, {String? note}) =>
+      _act(() => _ipd.recordDose(d.id, s, note: note), message: (_) => '${d.drug}: ${s.name}');
 
-  Future<bool> startDischarge() => _act(() => _ipd.startDischarge(admissionId));
-  Future<bool> sign(Map<String, String> summary) => _act(() async {
-        final r = await _ipd.signSummary(admissionId, summary);
-        if (r is Ok) toast = 'Discharge summary signed';
-        return r;
-      });
-  Future<bool> takeHome() => _act(() => _ipd.takeHomeDone(admissionId));
+  Future<ChartOutcome> startDischarge() => _act(() => _ipd.startDischarge(admissionId));
+  Future<ChartOutcome> sign(Map<String, String> summary) =>
+      _act(() => _ipd.signSummary(admissionId, summary), message: (_) => 'Discharge summary signed');
+  Future<ChartOutcome> takeHome() => _act(() => _ipd.takeHomeDone(admissionId));
 
-  Future<bool> complete() => _act(() async {
-        final r = await _ipd.complete(admissionId);
-        switch (r) {
-          case Ok(value: Discharged(:final minutes)):
-            toast = 'Discharged in $minutes min${minutes <= 90 ? ' (within the 90-minute target)' : ''}. Bed sent for cleaning.';
-          case Ok(value: DischargeBlocked(:final missing)):
-            failure = ValidationFailure('Still needed: ${missing.join('; ')}');
-          case Err():
+  Future<ChartOutcome> complete() => _act(() => _ipd.complete(admissionId), message: (value) {
+        switch (value) {
+          case Discharged(:final minutes):
+            return 'Discharged in $minutes min${minutes <= 90 ? ' (within the 90-minute target)' : ''}. Bed sent for cleaning.';
+          case DischargeBlocked(:final missing):
+            _emit(state.copyWith(failure: ValidationFailure('Still needed: ${missing.join('; ')}')));
+            return null;
         }
-        return r;
       });
 
-  Future<bool> _act(Future<Result<Object?>> Function() f) async {
-    busy = true;
-    failure = null;
-    notifyListeners();
-    final r = await f();
-    if (r case Err(failure: final e)) failure = e;
-    busy = false;
-    final keep = failure;
+  Future<ChartOutcome> _act<T>(Future<Result<T>> Function() call, {String? Function(T)? message}) async {
+    _emit(state.copyWith(busy: true, clearFailure: true));
+    final r = await call();
+    String? outcome;
+    switch (r) {
+      case Ok(:final value):
+        outcome = message?.call(value);
+      case Err(failure: final e):
+        _emit(state.copyWith(failure: e));
+    }
+    _emit(state.copyWith(busy: false));
+    final keep = state.failure;
     await refresh();
-    failure ??= keep;
-    notifyListeners();
-    return r is Ok;
-  }
-
-  String? takeToast() {
-    final t = toast;
-    toast = null;
-    return t;
+    if (state.failure == null && keep != null) _emit(state.copyWith(failure: keep));
+    return (ok: r is Ok<T>, message: outcome);
   }
 }
