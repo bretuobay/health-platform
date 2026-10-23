@@ -11,9 +11,9 @@ class BedBoardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<BedBoardViewModel>(
-        create: (c) => BedBoardViewModel(AppScope.of(c).ipd),
+        create: (c) => BedBoardViewModel(AppScope.of(c).ipd)..load(),
         builder: (context, vm) {
-          final b = vm.board;
+          final b = vm.state.board;
           return ListView(padding: const EdgeInsets.all(NkwaSpace.lg), children: [
             const PageHeader(eyebrow: 'Inpatients', title: 'Bed board', description: 'Live across every ward. Tap a bed for actions.'),
             if (b == null) const Center(child: CircularProgressIndicator()) else ...[
@@ -30,15 +30,15 @@ class BedBoardView extends StatelessWidget {
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(children: [
-                  ChoiceChip(label: const Text('All wards'), selected: vm.wardFilter == null, onSelected: (_) => vm.setWard(null)),
+                  ChoiceChip(label: const Text('All wards'), selected: vm.state.wardFilter == null, onSelected: (_) => vm.setWard(null)),
                   for (final w in b.wards) ...[
                     const SizedBox(width: NkwaSpace.sm),
-                    ChoiceChip(label: Text('${w.name} · ${w.available} free'), selected: vm.wardFilter == w.id, onSelected: (_) => vm.setWard(w.id)),
+                    ChoiceChip(label: Text('${w.name} · ${w.available} free'), selected: vm.state.wardFilter == w.id, onSelected: (_) => vm.setWard(w.id)),
                   ],
                 ]),
               ),
               const SizedBox(height: NkwaSpace.md),
-              if (vm.failure case final f?) Text(f.message, style: TextStyle(color: context.ui.danger)),
+              if (vm.state.failure case final f?) Text(f.message, style: TextStyle(color: context.ui.danger)),
               for (final w in vm.wards) ...[_WardCard(vm, w), const SizedBox(height: NkwaSpace.md)],
               const _Legend(),
             ],
