@@ -15,6 +15,7 @@ import (
 
 type encounterDTO struct {
 	ID        string `json:"id"`
+	Kind      string `json:"kind"`
 	PatientID string `json:"patientId"`
 	TokenID   string `json:"tokenId,omitempty"`
 	Payer     Payer  `json:"payer"`
@@ -23,7 +24,7 @@ type encounterDTO struct {
 }
 
 func toDTO(e Encounter) encounterDTO {
-	return encounterDTO{string(e.ID), e.PatientID, e.TokenID, e.Payer, e.Status, e.OpenedAt.Format(time.RFC3339)}
+	return encounterDTO{string(e.ID), e.Kind, e.PatientID, e.TokenID, e.Payer, e.Status, e.OpenedAt.Format(time.RFC3339)}
 }
 
 type vitalsDTO struct {
@@ -82,6 +83,8 @@ type orderDTO struct {
 	Instructions   string      `json:"instructions,omitempty"`
 	Status         string      `json:"status"`
 	OverrideReason string      `json:"overrideReason,omitempty"`
+	Frequency      string      `json:"frequency,omitempty"`
+	DurationDays   int         `json:"durationDays,omitempty"`
 	OrderedAt      string      `json:"orderedAt"`
 }
 
@@ -91,7 +94,7 @@ func orderToDTO(o Order) orderDTO {
 		rs = append(rs, resultDTO{r.Name, r.Value, r.Unit, r.Flag, r.RefRange})
 	}
 	return orderDTO{o.ID, rs, itemToDTO(o.Item), o.Quantity, o.Instructions, o.Status, o.OverrideReason,
-		o.OrderedAt.Format(time.RFC3339)}
+		o.Frequency, o.DurationDays, o.OrderedAt.Format(time.RFC3339)}
 }
 
 type diagnosisDTO struct {
@@ -232,12 +235,15 @@ func Routes(svc *Service) func(chi.Router) {
 				Instructions        string `json:"instructions"`
 				OverrideReason      string `json:"overrideReason"`
 				InteractionOverride string `json:"interactionOverride"`
+				Frequency           string `json:"frequency"`
+				DurationDays        int    `json:"durationDays"`
 			}
 			if !httpx.Decode(w, req, &body) {
 				return
 			}
 			o, err := svc.PlaceOrder(req.Context(), ID(chi.URLParam(req, "id")),
-				OrderCmd{body.ItemID, body.Quantity, body.Instructions, body.OverrideReason, body.InteractionOverride})
+				OrderCmd{body.ItemID, body.Quantity, body.Instructions, body.OverrideReason, body.InteractionOverride,
+					body.Frequency, body.DurationDays})
 			if x, ok := IsInteraction(err); ok {
 				type dto struct {
 					With     string `json:"with"`

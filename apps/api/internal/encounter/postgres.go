@@ -23,11 +23,11 @@ func (u PostgresUoW) InTx(ctx context.Context, fn func(Store) error) error {
 
 type pgStore struct{ tx pgx.Tx }
 
-const encCols = `id, patient_id, coalesce(token_id::text, ''), payer, status, clinician_id, opened_at`
+const encCols = `id, kind, patient_id, coalesce(token_id::text, ''), payer, status, clinician_id, opened_at`
 
 func scanEnc(row pgx.Row) (Encounter, error) {
 	var e Encounter
-	err := row.Scan(&e.ID, &e.PatientID, &e.TokenID, &e.Payer, &e.Status, &e.ClinicianID, &e.OpenedAt)
+	err := row.Scan(&e.ID, &e.Kind, &e.PatientID, &e.TokenID, &e.Payer, &e.Status, &e.ClinicianID, &e.OpenedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Encounter{}, ErrNotFound
 	}
@@ -65,14 +65,51 @@ func (s pgStore) FindByToken(ctx context.Context, tokenID string) (Encounter, bo
 	return e, err == nil, err
 }
 
+// OpenInpatient creates the IPD encounter inside the caller's transaction.
+// The IPD context uses it at admission so encounter rows are only ever written here.
+func OpenInpatient(ctx context.Context, tx pgx.Tx, patientID, clinicianID string, at time.Time) (Encounter, error) {
+	st := pgStore{tx}
+	payer, _, err := st.PatientContext(ctx, patientID)
+	if err != nil {
+		return Encounter{}, err
+	}
+	return st.Insert(ctx, Encounter{Kind: "ipd", PatientID: patientID, Payer: payer, Status: StatusOpen,
+		ClinicianID: clinicianID, OpenedAt: at})
+}
+
+// CloseForDischarge closes an inpatient encounter inside the IPD discharge
+// transaction and emits encounter.closed (claims and queue consume it).
+func CloseForDischarge(ctx context.Context, tx pgx.Tx, id ID, by string, at time.Time) error {
+	st := pgStore{tx}
+	e, err := st.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	n, err := st.DiagnosisCount(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := CanClose(e, n); err != nil {
+		return err
+	}
+	if err := st.Close(ctx, id, by, at); err != nil {
+		return err
+	}
+	return st.Emit(ctx, EventClosed, Closed{EncounterID: string(id), PatientID: e.PatientID})
+}
+
 func (s pgStore) Insert(ctx context.Context, e Encounter) (Encounter, error) {
 	p, err := tenant.From(ctx)
 	if err != nil {
 		return Encounter{}, err
 	}
-	return scanEnc(s.tx.QueryRow(ctx, `insert into encounters (tenant_id, facility_id, patient_id, token_id, payer, status, clinician_id, opened_at)
-		values ($1, $2, $3, nullif($4, '')::uuid, $5, $6, $7, $8) returning `+encCols,
-		p.TenantID, p.FacilityID, e.PatientID, e.TokenID, e.Payer, e.Status, e.ClinicianID, e.OpenedAt))
+	kind := e.Kind
+	if kind == "" {
+		kind = "opd"
+	}
+	return scanEnc(s.tx.QueryRow(ctx, `insert into encounters (tenant_id, facility_id, patient_id, token_id, payer, status, clinician_id, opened_at, kind)
+		values ($1, $2, $3, nullif($4, '')::uuid, $5, $6, $7, $8, $9) returning `+encCols,
+		p.TenantID, p.FacilityID, e.PatientID, e.TokenID, e.Payer, e.Status, e.ClinicianID, e.OpenedAt, kind))
 }
 
 func (s pgStore) Get(ctx context.Context, id ID) (Encounter, error) {
@@ -157,10 +194,11 @@ func (s pgStore) Interactions(ctx context.Context, id ID, ingredient string) ([]
 func (s pgStore) InsertOrder(ctx context.Context, e Encounter, o Order) (Order, error) {
 	p, _ := tenant.From(ctx)
 	err := s.tx.QueryRow(ctx, `insert into orders (tenant_id, encounter_id, patient_id, item_id, kind, quantity,
-		instructions, status, allergy_override_reason, interaction_override_reason, ordered_by, ordered_at)
-		values ($1,$2,$3,$4,$5,$6,nullif($7,''),$8,nullif($9,''),nullif($12,''),$10,$11) returning id`,
+		instructions, status, allergy_override_reason, interaction_override_reason, ordered_by, ordered_at,
+		frequency, duration_days)
+		values ($1,$2,$3,$4,$5,$6,nullif($7,''),$8,nullif($9,''),nullif($12,''),$10,$11,nullif($13,''),nullif($14,0)) returning id`,
 		p.TenantID, e.ID, e.PatientID, o.Item.ID, o.Item.Kind, o.Quantity, o.Instructions, o.Status,
-		o.OverrideReason, o.OrderedBy, o.OrderedAt, o.InteractionOverride).Scan(&o.ID)
+		o.OverrideReason, o.OrderedBy, o.OrderedAt, o.InteractionOverride, o.Frequency, o.DurationDays).Scan(&o.ID)
 	return o, err
 }
 
@@ -201,7 +239,8 @@ func (s pgStore) Summary(ctx context.Context, id ID) (Summary, error) {
 		return out, err
 	}
 	rows, err = s.tx.Query(ctx, `select o.id, i.id, i.kind, i.code, i.name, coalesce(i.ingredient,''), coalesce(i.unit,''),
-		o.quantity, coalesce(o.instructions,''), o.status, coalesce(o.allergy_override_reason,''), o.ordered_by, o.ordered_at
+		o.quantity, coalesce(o.instructions,''), o.status, coalesce(o.allergy_override_reason,''), o.ordered_by, o.ordered_at,
+		coalesce(o.frequency,''), coalesce(o.duration_days, 0)
 		from orders o join catalog_items i on i.id = o.item_id where o.encounter_id = $1 order by o.ordered_at`, id)
 	if err != nil {
 		return out, err
@@ -209,7 +248,7 @@ func (s pgStore) Summary(ctx context.Context, id ID) (Summary, error) {
 	if out.Orders, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) {
 		var o Order
 		err := r.Scan(&o.ID, &o.Item.ID, &o.Item.Kind, &o.Item.Code, &o.Item.Name, &o.Item.Ingredient, &o.Item.Unit,
-			&o.Quantity, &o.Instructions, &o.Status, &o.OverrideReason, &o.OrderedBy, &o.OrderedAt)
+			&o.Quantity, &o.Instructions, &o.Status, &o.OverrideReason, &o.OrderedBy, &o.OrderedAt, &o.Frequency, &o.DurationDays)
 		return o, err
 	}); err != nil {
 		return out, err

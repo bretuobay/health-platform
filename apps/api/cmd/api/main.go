@@ -18,6 +18,7 @@ import (
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/billing"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/claims"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/encounter"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/ipd"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/lab"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/notify"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/patient"
@@ -72,6 +73,10 @@ func run() error {
 	labs := &lab.Service{Pool: pool, Now: time.Now}
 	pharm := &pharmacy.Service{Pool: pool, Now: time.Now}
 	claimSvc := &claims.Service{Pool: pool}
+	inpatient := &ipd.Service{Pool: pool, Now: time.Now, Loc: accra}
+	bedBoard := db.NewListener()
+	go bedBoard.Run(ctx, listenPool, "bed_board")
+	go inpatient.RunAccrual(ctx)
 
 	// Outbox relay: encounter.order_placed → billing charge. Woken by NOTIFY, polls as fallback.
 	outboxWake := db.NewListener()
@@ -79,7 +84,8 @@ func run() error {
 	wake, _ := outboxWake.Subscribe("")
 	relay := &outbox.Relay{Pool: pool, Wake: wake, Interval: 5 * time.Second,
 		Handlers: map[string]outbox.Handler{
-			encounter.EventOrderPlaced:    billing.HandleOrderPlaced,
+			encounter.EventOrderPlaced:    outbox.Fanout(billing.HandleOrderPlaced, inpatient.HandleOrderPlaced),
+			ipd.EventBedNight:             billing.HandleBedNight,
 			encounter.EventClosed:         outbox.Fanout(queue.HandleEncounterClosed, claims.HandleEncounterClosed),
 			lab.EventCritical:             notifier.CriticalResult,
 			lab.EventVerified:             notifier.ResultsVerified,
@@ -105,6 +111,7 @@ func run() error {
 		r.Route("/lab", lab.Routes(labs))
 		r.Route("/pharmacy", pharmacy.Routes(pharm))
 		r.Route("/claims", claims.Routes(claimSvc))
+		r.Route("/ipd", ipd.Routes(inpatient, bedBoard))
 	})
 	if secret := os.Getenv("PAYSTACK_SECRET_KEY"); secret != "" {
 		r.Post("/webhooks/paystack", billing.PaystackWebhook(bills, secret))

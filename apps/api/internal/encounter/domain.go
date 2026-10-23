@@ -28,6 +28,7 @@ const (
 
 type Encounter struct {
 	ID          ID
+	Kind        string // opd | ipd | emergency
 	PatientID   string
 	TokenID     string
 	Payer       Payer
@@ -174,6 +175,8 @@ type Order struct {
 	Status              string
 	OverrideReason      string
 	InteractionOverride string
+	Frequency           string // inpatient drugs: stat|od|bd|tds|qds|prn
+	DurationDays        int
 	OrderedBy           string
 	OrderedAt           time.Time
 }
@@ -225,13 +228,17 @@ func CheckInteractions(item CatalogItem, found []Interaction, overrideReason str
 
 // OrderPlaced is the outbox payload billing consumes. Treat it as a public contract.
 type OrderPlaced struct {
-	OrderID     string    `json:"orderId"`
-	EncounterID string    `json:"encounterId"`
-	PatientID   string    `json:"patientId"`
-	ItemID      string    `json:"itemId"`
-	Quantity    int       `json:"quantity"`
-	Payer       Payer     `json:"payer"`
-	OrderedAt   time.Time `json:"orderedAt"`
+	OrderID       string    `json:"orderId"`
+	EncounterID   string    `json:"encounterId"`
+	EncounterKind string    `json:"encounterKind"`
+	PatientID     string    `json:"patientId"`
+	ItemID        string    `json:"itemId"`
+	Kind          OrderKind `json:"kind"`
+	Quantity      int       `json:"quantity"`
+	Frequency     string    `json:"frequency,omitempty"`
+	DurationDays  int       `json:"durationDays,omitempty"`
+	Payer         Payer     `json:"payer"`
+	OrderedAt     time.Time `json:"orderedAt"`
 }
 
 const EventOrderPlaced = "encounter.order_placed"

@@ -243,3 +243,32 @@ func (s *Service) Today(ctx context.Context, day time.Time) ([]OpenBill, error) 
 	})
 	return out, err
 }
+
+// HandleBedNight charges one night of accommodation at the ward's tariff.
+// Idempotent on source_key, so the nightly accrual can run as often as it likes.
+func HandleBedNight(ctx context.Context, tx pgx.Tx, e outbox.Event) error {
+	var ev struct {
+		AdmissionID string `json:"admissionId"`
+		EncounterID string `json:"encounterId"`
+		PatientID   string `json:"patientId"`
+		ItemID      string `json:"itemId"`
+		Night       string `json:"night"` // YYYY-MM-DD
+		Payer       Payer  `json:"payer"`
+	}
+	if err := json.Unmarshal(e.Payload, &ev); err != nil {
+		return fmt.Errorf("billing: bad payload: %w", err)
+	}
+	var name string
+	var price Price
+	if err := tx.QueryRow(ctx, `select name, price_cash_pesewas, price_nhis_pesewas from catalog_items where id = $1`,
+		ev.ItemID).Scan(&name, &price.Cash, &price.NHIS); err != nil {
+		return fmt.Errorf("billing: tariff lookup: %w", err)
+	}
+	unit, payer := PriceFor(price, ev.Payer)
+	_, err := tx.Exec(ctx, `insert into charges (tenant_id, encounter_id, patient_id, item_id, description,
+		quantity, unit_pesewas, amount_pesewas, payer, source_key) values ($1,$2,$3,$4,$5,1,$6,$6,$7,$8)
+		on conflict (source_key) do nothing`,
+		e.TenantID, ev.EncounterID, ev.PatientID, ev.ItemID, name+" · night of "+ev.Night, unit, payer,
+		"bed:"+ev.AdmissionID+":"+ev.Night)
+	return err
+}

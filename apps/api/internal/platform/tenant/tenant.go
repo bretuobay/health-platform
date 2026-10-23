@@ -30,6 +30,11 @@ const (
 	PermDispense       Permission = "pharmacy:dispense"
 	PermStock          Permission = "pharmacy:stock"
 	PermClaims         Permission = "claims:manage"
+	PermIPDAdmit       Permission = "ipd:admit"
+	PermIPDDischarge   Permission = "ipd:discharge"
+	PermIPDWard        Permission = "ipd:ward"
+	PermIPDMAR         Permission = "ipd:mar"
+	PermIPDBeds        Permission = "ipd:beds"
 )
 
 type Principal struct {

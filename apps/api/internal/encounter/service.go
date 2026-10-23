@@ -141,7 +141,11 @@ type OrderCmd struct {
 	Instructions        string
 	OverrideReason      string // allergy override
 	InteractionOverride string // interaction acknowledgement
+	Frequency           string // required for inpatient drugs (drives the MAR)
+	DurationDays        int
 }
+
+var validFrequency = map[string]bool{"": true, "stat": true, "od": true, "bd": true, "tds": true, "qds": true, "prn": true}
 
 func (s *Service) PlaceOrder(ctx context.Context, id ID, c OrderCmd) (Order, error) {
 	if c.Quantity <= 0 {
@@ -152,6 +156,12 @@ func (s *Service) PlaceOrder(ctx context.Context, id ID, c OrderCmd) (Order, err
 		item, err := st.Item(ctx, c.ItemID)
 		if err != nil {
 			return err
+		}
+		if !validFrequency[c.Frequency] {
+			return fmt.Errorf("%w: unknown frequency %q", ErrInvalid, c.Frequency)
+		}
+		if e.Kind == "ipd" && item.Kind == KindDrug && c.Frequency == "" {
+			return fmt.Errorf("%w: inpatient prescriptions need a frequency (od, bd, tds, qds, stat or prn)", ErrInvalid)
 		}
 		_, allergies, err := st.PatientContext(ctx, e.PatientID)
 		if err != nil {
@@ -167,7 +177,8 @@ func (s *Service) PlaceOrder(ctx context.Context, id ID, c OrderCmd) (Order, err
 			}
 		}
 		out, err = s.placeOrder(ctx, st, e, Order{Item: item, Quantity: c.Quantity, Instructions: c.Instructions,
-			OverrideReason: c.OverrideReason, InteractionOverride: c.InteractionOverride}, allergies)
+			OverrideReason: c.OverrideReason, InteractionOverride: c.InteractionOverride,
+			Frequency: c.Frequency, DurationDays: c.DurationDays}, allergies)
 		return err
 	})
 	return out, err
@@ -185,8 +196,9 @@ func (s *Service) placeOrder(ctx context.Context, st Store, e Encounter, o Order
 	if err != nil {
 		return Order{}, err
 	}
-	if err := st.Emit(ctx, EventOrderPlaced, OrderPlaced{OrderID: out.ID, EncounterID: string(e.ID), PatientID: e.PatientID,
-		ItemID: o.Item.ID, Quantity: o.Quantity, Payer: e.Payer, OrderedAt: o.OrderedAt}); err != nil {
+	if err := st.Emit(ctx, EventOrderPlaced, OrderPlaced{OrderID: out.ID, EncounterID: string(e.ID), EncounterKind: e.Kind,
+		PatientID: e.PatientID, ItemID: o.Item.ID, Kind: o.Item.Kind, Quantity: o.Quantity, Frequency: o.Frequency,
+		DurationDays: o.DurationDays, Payer: e.Payer, OrderedAt: o.OrderedAt}); err != nil {
 		return Order{}, err
 	}
 	if o.OverrideReason != "" {
