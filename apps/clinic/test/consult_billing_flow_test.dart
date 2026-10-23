@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nkwa_clinic/app/app_scope.dart';
 import 'package:nkwa_clinic/data/demo_clinic.dart';
 import 'package:nkwa_clinic/data/demo_repositories.dart';
 import 'package:nkwa_clinic/features/billing/billing_view.dart';
 import 'package:nkwa_clinic/features/consult/consult_view.dart';
 import 'package:nkwa_clinic/features/consult/consult_view_model.dart';
 import 'package:nkwa_core/nkwa_core.dart';
-import 'package:nkwa_ui/nkwa_ui.dart';
+
+import 'support.dart';
 
 void main() {
   test('consult → orders → bill: NHIS split, allergy block, payment', () async {
@@ -26,8 +26,9 @@ void main() {
     CatalogItem byCode(String c) => items.firstWhere((i) => i.code == c);
     await vm.order(byCode('LAB-WIDAL'));
     await vm.order(byCode('DRG-AMX'), quantity: 15);
-    expect(vm.pendingAllergy?.item.code, 'DRG-AMX');
-    vm.cancelAllergy();
+    expect(vm.pendingAlert?.kind, AlertKind.allergy);
+    expect(vm.pendingAlert?.item.code, 'DRG-AMX');
+    vm.cancelAlert();
 
     expect(vm.canFinish, isFalse, reason: 'no diagnosis yet');
     await vm.addDiagnosis(const Diagnosis('A01.0', 'Typhoid fever'));
@@ -49,26 +50,16 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final patients = DemoPatientRepository();
-      final clinic = DemoClinic(patients);
-      final enc = (await clinic.open(patientId: '1') as Ok<Encounter>).value;
-      Widget host(Widget child) => AppScope(
-            patients: patients,
-            queue: DemoQueueRepository(),
-            encounters: clinic,
-            billing: clinic,
-            facilityName: 'Test',
-            demo: true,
-            child: MaterialApp(theme: NkwaTheme.light(), home: Scaffold(body: child)),
-          );
+      final w = World();
+      final enc = (await w.clinic.open(patientId: '1') as Ok<Encounter>).value;
 
-      await tester.pumpWidget(host(ConsultView(encounterId: enc.id)));
+      await tester.pumpWidget(w.screen(ConsultView(encounterId: enc.id)));
       await tester.pumpAndSettle();
       expect(find.text('Ama Serwaa Mensah'), findsOneWidget);
       expect(find.textContaining('Allergies: amoxicillin'), findsOneWidget);
       expect(find.text('Clinical note (SOAP)'), findsOneWidget);
 
-      await tester.pumpWidget(host(const BillingView()));
+      await tester.pumpWidget(w.screen(const BillingView()));
       await tester.pumpAndSettle();
       expect(find.text('No outstanding bills'), findsOneWidget); // fully NHIS-covered: nothing for the cashier
       await tester.tap(find.byType(Switch)); // show paid
@@ -76,7 +67,7 @@ void main() {
       await tester.tap(find.text('Ama Serwaa Mensah').first);
       await tester.pumpAndSettle();
       expect(find.text('Covered by NHIS (claimed)'), findsOneWidget);
-      expect(find.text('Take payment'), findsNothing); // NHIS covers the consult: nothing to pay
+      expect(find.text('Take payment'), findsNothing);
     });
   }
 }

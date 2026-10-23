@@ -61,6 +61,16 @@ Goal: the PRD's outpatient journey works with no paper and no re-keying, from to
 Walk-in → token → doctor calls → vitals + note + diagnosis + lab order + prescription → bill shows consultation + lab + drugs automatically → patient pays by MoMo (Paystack test mode) → receipt. Everything appears in the patient's timeline and the audit log.
 
 ## Phase 2: Lab, pharmacy, NHIS (finishes the outpatient P0 modules)
+
+**Status 2026-10-23: built and verified on Neon** (API + Flutter screens + demo mode). Lab: accession on
+collection, ranges/critical limits, critical SMS to the ordering clinician, four-eyes verification, results on the
+consult, results-ready SMS. Pharmacy: FEFO dispensing (expired stock never issued), stock alerts, goods receipt,
+bill balance shown at the window. Prescribing: drug-interaction check (starter list). Claims: auto-created on NHIS
+close, pre-submission validation, monthly CSV export, outcome + reason codes. Role-aware navigation via `GET /v1/me`.
+**Placeholders to replace before go-live:** NHIA claim-it export format (CSV adapter now), official G-DRG tariff
+codes (several lab items intentionally uncoded to exercise validation), licensed drug-interaction dataset, NHIA
+rejection code list (local R01–R99), lab reference ranges reviewed by the lab lead.
+**Not done:** analyser HL7/ASTM import, purchase orders, pharmacy returns, NHIS eligibility check at registration.
 - **LIS:** order worklist, sample barcodes (print + scan), result entry with reference ranges, critical-value alerts (push + SMS to the ordering doctor), doctor sign-off. Analyzer HL7/ASTM import as a separate Cloud Run job for the top 2 analyzers.
 - **Pharmacy & inventory:** dispense against e-prescriptions, batch/expiry (FEFO), stock levels, reorder alerts, purchase orders, drug-interaction checks (open dataset, e.g. DDInter), returns.
 - **NHIS claims:** eligibility check at registration, G-DRG mapping, monthly claim batch export in the NHIA claim-it format, a denial worklist with reason codes. Private HMOs as a second payer type.

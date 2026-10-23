@@ -6,6 +6,7 @@ export 'src/clinical.dart';
 export 'src/clinical_repositories.dart';
 export 'src/models.dart';
 export 'src/offline.dart';
+export 'src/operations.dart';
 export 'src/repositories.dart';
 export 'src/result.dart';
 export 'src/validators.dart';

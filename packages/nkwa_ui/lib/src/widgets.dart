@@ -29,7 +29,11 @@ class StatusPill extends StatelessWidget {
           color: bg, borderRadius: BorderRadius.circular(NkwaRadius.full), border: Border.all(color: border)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (icon != null) ...[Icon(icon, size: 12, color: fg), const SizedBox(width: NkwaSpace.xs)],
-        Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg)),
+        // Shrinks with ellipsis in tight rows (phones) instead of overflowing.
+        Flexible(
+          child: Text(label, overflow: TextOverflow.ellipsis, softWrap: false,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg)),
+        ),
       ]),
     );
   }
@@ -184,21 +188,33 @@ class PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final heading = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: t.headlineMedium),
+      if (description != null) ...[
+        const SizedBox(height: NkwaSpace.xs),
+        Text(description!, style: t.bodyMedium),
+      ],
+    ]);
     return Padding(
       padding: const EdgeInsets.only(bottom: NkwaSpace.lg),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (leading != null) ...[leading!, const SizedBox(width: NkwaSpace.sm)],
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: t.headlineMedium),
-            if (description != null) ...[
-              const SizedBox(height: NkwaSpace.xs),
-              Text(description!, style: t.bodyMedium),
-            ],
-          ]),
-        ),
-        ...actions,
-      ]),
+      child: LayoutBuilder(builder: (context, c) {
+        // Narrow: actions wrap under the heading instead of squeezing it (web: flex-col sm:flex-row).
+        if (c.maxWidth < NkwaBreakpoint.sm && actions.isNotEmpty) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (leading != null) ...[leading!, const SizedBox(width: NkwaSpace.sm)],
+              Expanded(child: heading),
+            ]),
+            const SizedBox(height: NkwaSpace.s3),
+            Wrap(spacing: NkwaSpace.sm, runSpacing: NkwaSpace.sm, children: actions),
+          ]);
+        }
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (leading != null) ...[leading!, const SizedBox(width: NkwaSpace.sm)],
+          Expanded(child: heading),
+          ...actions,
+        ]);
+      }),
     );
   }
 }

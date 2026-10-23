@@ -96,6 +96,7 @@ func run() error {
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	r.Route("/v1", func(r chi.Router) {
 		r.Use(auth.Middleware(verifier, staff.Directory{Pool: pool}))
+		r.Get("/me", staff.Me(staff.Directory{Pool: pool}))
 		r.Route("/patients", patient.Routes(patients))
 		r.Route("/queue", queue.Routes(queues, listener))
 		r.Route("/encounters", encounter.Routes(encounters))

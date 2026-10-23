@@ -50,6 +50,24 @@ class ApiClient {
     }
   }
 
+  /// POST returning a non-JSON body (file downloads). Yields (body, X-Claim-Count).
+  Future<Result<(String, int)>> postRaw(String path) async {
+    try {
+      final res = await _http.post(baseUrl.resolve(path), headers: await _headers()).timeout(const Duration(seconds: 60));
+      if (res.statusCode >= 400) {
+        final msg = res.headers['content-type']?.contains('json') ?? false
+            ? ((jsonDecode(res.body) as Map<String, dynamic>)['error'] as String? ?? 'Request failed')
+            : 'Request failed (${res.statusCode})';
+        return Err(res.statusCode == 401 || res.statusCode == 403 ? AuthFailure(msg) : ValidationFailure(msg));
+      }
+      return Ok((res.body, int.tryParse(res.headers['x-claim-count'] ?? '') ?? 0));
+    } on TimeoutException {
+      return const Err(NetworkFailure());
+    } on http.ClientException {
+      return const Err(NetworkFailure());
+    }
+  }
+
   /// Server-Sent Events as a stream of decoded `data:` payloads. Reconnects
   /// with backoff until the subscription is cancelled.
   Stream<Map<String, dynamic>> sse(String path) async* {

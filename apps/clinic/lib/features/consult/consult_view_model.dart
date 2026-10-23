@@ -3,8 +3,19 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:nkwa_core/nkwa_core.dart';
 
-/// A drug blocked by an allergy, waiting for the clinician to cancel or override.
-typedef PendingAllergy = ({CatalogItem item, int quantity, String? instructions, String message});
+enum AlertKind { allergy, interaction }
+
+/// A prescription blocked by a safety check, waiting for the clinician to
+/// cancel or override with a written reason.
+typedef PendingAlert = ({
+  AlertKind kind,
+  CatalogItem item,
+  int quantity,
+  String? instructions,
+  String message,
+  List<String> details,
+  String? allergyOverride, // kept when an allergy was already overridden and an interaction follows
+});
 
 /// One OPD consultation: vitals, SOAP note, diagnoses, orders.
 class ConsultViewModel extends ChangeNotifier {
@@ -32,14 +43,14 @@ class ConsultViewModel extends ChangeNotifier {
   String catalogQuery = '';
   List<CatalogItem> catalogResults = const [];
 
-  PendingAllergy? pendingAllergy;
-  bool _allergyPrompted = false;
+  PendingAlert? pendingAlert;
+  bool _alertPrompted = false;
 
   /// Returns the blocked order once, so the view opens exactly one dialog.
-  PendingAllergy? takeAllergyPrompt() {
-    if (pendingAllergy == null || _allergyPrompted) return null;
-    _allergyPrompted = true;
-    return pendingAllergy;
+  PendingAlert? takeAlertPrompt() {
+    if (pendingAlert == null || _alertPrompted) return null;
+    _alertPrompted = true;
+    return pendingAlert;
   }
 
   bool get loading => summary == null && failure == null;
@@ -135,35 +146,50 @@ class ConsultViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> order(CatalogItem item, {int quantity = 1, String? instructions, String? overrideReason}) async {
+  Future<void> order(CatalogItem item,
+      {int quantity = 1, String? instructions, String? overrideReason, String? interactionOverride}) async {
     saving = true;
     notifyListeners();
-    final r = await _encounters.placeOrder(encounterId, item.id,
-        quantity: quantity, instructions: instructions, overrideReason: overrideReason);
+    final r = await _encounters.placeOrder(encounterId, item.id, quantity: quantity, instructions: instructions,
+        overrideReason: overrideReason, interactionOverride: interactionOverride);
     saving = false;
     switch (r) {
       case Ok(value: OrderPlaced()):
-        pendingAllergy = null;
+        pendingAlert = null;
         toast = '${item.name} ordered and added to the bill';
         await load();
         return;
       case Ok(value: AllergyBlocked(:final message)):
-        pendingAllergy = (item: item, quantity: quantity, instructions: instructions, message: message);
-        _allergyPrompted = false;
+        _block((kind: AlertKind.allergy, item: item, quantity: quantity, instructions: instructions,
+            message: message, details: const [], allergyOverride: null));
+      case Ok(value: InteractionBlocked(:final interactions)):
+        _block((kind: AlertKind.interaction, item: item, quantity: quantity, instructions: instructions,
+            message: '${item.name} interacts with ${interactions.length} drug(s) already prescribed',
+            details: [for (final i in interactions) '${i.withDrug} (${i.severity}): ${i.note}'],
+            allergyOverride: overrideReason));
       case Err(failure: final f):
         failure = f;
     }
     notifyListeners();
   }
 
-  Future<void> overrideAllergy(String reason) async {
-    final p = pendingAllergy;
-    if (p == null || reason.trim().isEmpty) return;
-    await order(p.item, quantity: p.quantity, instructions: p.instructions, overrideReason: reason);
+  void _block(PendingAlert a) {
+    pendingAlert = a;
+    _alertPrompted = false;
   }
 
-  void cancelAllergy() {
-    pendingAllergy = null;
+  Future<void> overrideAlert(String reason) async {
+    final p = pendingAlert;
+    if (p == null || reason.trim().isEmpty) return;
+    await order(p.item,
+        quantity: p.quantity,
+        instructions: p.instructions,
+        overrideReason: p.kind == AlertKind.allergy ? reason : p.allergyOverride,
+        interactionOverride: p.kind == AlertKind.interaction ? reason : null);
+  }
+
+  void cancelAlert() {
+    pendingAlert = null;
     toast = 'Order cancelled';
     notifyListeners();
   }

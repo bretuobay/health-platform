@@ -7,6 +7,12 @@ sealed class OrderOutcome {
   const OrderOutcome();
 }
 
+/// Known interactions with drugs already prescribed; re-submit with an acknowledgement.
+final class InteractionBlocked extends OrderOutcome {
+  const InteractionBlocked(this.interactions);
+  final List<({String withDrug, String severity, String note})> interactions;
+}
+
 final class OrderPlaced extends OrderOutcome {
   const OrderPlaced(this.order);
   final ClinicalOrder order;
@@ -25,7 +31,7 @@ abstract interface class EncounterRepository {
   Future<Result<void>> addNote(String encounterId, Map<String, String> body);
   Future<Result<void>> addDiagnosis(String encounterId, String code, {bool primary = false});
   Future<Result<OrderOutcome>> placeOrder(String encounterId, String itemId,
-      {int quantity = 1, String? instructions, String? overrideReason});
+      {int quantity = 1, String? instructions, String? overrideReason, String? interactionOverride});
   Future<Result<List<Diagnosis>>> searchIcd10(String q);
   Future<Result<List<CatalogItem>>> catalog({OrderKind? kind, String q = ''});
   Future<Result<void>> close(String encounterId);
@@ -79,13 +85,18 @@ class HttpEncounterRepository implements EncounterRepository {
 
   @override
   Future<Result<OrderOutcome>> placeOrder(String id, String itemId,
-          {int quantity = 1, String? instructions, String? overrideReason}) async =>
+          {int quantity = 1, String? instructions, String? overrideReason, String? interactionOverride}) async =>
       switch (await _api.post('v1/encounters/$id/orders', {
         'itemId': itemId,
         'quantity': quantity,
         'instructions': ?instructions,
         'overrideReason': ?overrideReason,
+        'interactionOverride': ?interactionOverride,
       })) {
+        Ok(:final value) when value.status == 409 && value.body['interactions'] != null => Ok(InteractionBlocked([
+            for (final i in value.body['interactions'] as List)
+              (withDrug: (i as Map)['with'] as String, severity: i['severity'] as String, note: i['note'] as String),
+          ])),
         Ok(:final value) when value.status == 409 && value.body['allergy'] != null =>
           Ok(AllergyBlocked(value.body['allergy'] as String, value.body['error'] as String)),
         Ok(:final value) => Ok(OrderPlaced(ClinicalOrder.fromJson(value.body))),

@@ -11,6 +11,9 @@ import 'data/demo_clinic.dart';
 import 'data/demo_repositories.dart';
 import 'data/prefs_store.dart';
 import 'features/billing/billing_view.dart';
+import 'features/claims/claims_view.dart';
+import 'features/lab/lab_view.dart';
+import 'features/pharmacy/pharmacy_view.dart';
 import 'features/consult/consult_view.dart';
 import 'features/consult/worklist_view.dart';
 import 'features/front_desk/front_desk_view.dart';
@@ -37,46 +40,77 @@ Future<void> main() async {
     Timer.periodic(const Duration(seconds: 15), (_) => outbox!.flush());
   }
 
+  // Who is signed in decides which modules show. If the API is unreachable at
+  // start-up, fall back to front-desk + consult so offline registration and
+  // charting still work; the API enforces real permissions on every call.
+  var profile = StaffProfile.demo;
+  if (api != null) {
+    profile = switch (await HttpStaffRepository(api).me()) {
+      Ok(:final value) => value,
+      Err() => const StaffProfile('Offline', 'unknown', 'Not connected',
+          {'patient:read', 'patient:write', 'encounter:read', 'encounter:write', 'queue:manage'}),
+    };
+  }
+  final demoOps = DemoOps(demoClinic);
+
   runApp(AppScope(
     patients: api == null ? demoPatients : HttpPatientRepository(api, outbox: outbox),
     queue: api == null ? DemoQueueRepository() : HttpQueueRepository(api),
     encounters: api == null ? demoClinic : HttpEncounterRepository(api, outbox: outbox),
     outbox: outbox,
     billing: api == null ? demoClinic : HttpBillingRepository(api),
-    facilityName: 'Asafo Hospital (demo)',
+    lab: api == null ? demoOps : HttpLabRepository(api),
+    pharmacy: api == null ? demoOps : HttpPharmacyRepository(api),
+    claims: api == null ? demoOps : HttpClaimsRepository(api),
+    profile: profile,
+    facilityName: profile.facility,
     demo: demo,
-    child: const NkwaClinicApp(),
+    child: NkwaClinicApp(router: buildRouter(profile)),
   ));
 }
 
-final _router = GoRouter(
-  initialLocation: '/front-desk',
-  routes: [
-    ShellRoute(
-      builder: (context, state, child) => AppShell(location: state.uri.path, child: child),
-      routes: [
-        GoRoute(path: '/front-desk', pageBuilder: (_, __) => const NoTransitionPage(child: FrontDeskView())),
-        GoRoute(path: '/worklist', pageBuilder: (_, __) => const NoTransitionPage(child: WorklistView())),
-        GoRoute(path: '/queue', pageBuilder: (_, __) => const NoTransitionPage(child: QueueBoardView())),
-        GoRoute(path: '/billing', pageBuilder: (_, __) => const NoTransitionPage(child: BillingView())),
-        GoRoute(
-          path: '/consult/:id',
-          pageBuilder: (_, s) => NoTransitionPage(key: s.pageKey, child: ConsultView(encounterId: s.pathParameters['id']!)),
-        ),
-      ],
-    ),
-  ],
-);
+GoRouter buildRouter(StaffProfile profile) {
+  final allowed = destinationsFor(profile);
+  final home = allowed.isEmpty ? '/front-desk' : allowed.first.path;
+  return GoRouter(
+    initialLocation: home,
+    // Land each role on its first permitted module; deep links outside it bounce home.
+    redirect: (_, state) {
+      final path = state.uri.path;
+      if (path.startsWith('/consult/')) return profile.can('encounter:write') ? null : home;
+      return allowed.any((d) => path.startsWith(d.path)) ? null : home;
+    },
+    routes: [
+      ShellRoute(
+        builder: (context, state, child) => AppShell(location: state.uri.path, child: child),
+        routes: [
+          GoRoute(path: '/front-desk', pageBuilder: (_, __) => const NoTransitionPage(child: FrontDeskView())),
+          GoRoute(path: '/worklist', pageBuilder: (_, __) => const NoTransitionPage(child: WorklistView())),
+          GoRoute(path: '/lab', pageBuilder: (_, __) => const NoTransitionPage(child: LabView())),
+          GoRoute(path: '/pharmacy', pageBuilder: (_, __) => const NoTransitionPage(child: PharmacyView())),
+          GoRoute(path: '/billing', pageBuilder: (_, __) => const NoTransitionPage(child: BillingView())),
+          GoRoute(path: '/claims', pageBuilder: (_, __) => const NoTransitionPage(child: ClaimsView())),
+          GoRoute(path: '/queue', pageBuilder: (_, __) => const NoTransitionPage(child: QueueBoardView())),
+          GoRoute(
+            path: '/consult/:id',
+            pageBuilder: (_, s) => NoTransitionPage(key: s.pageKey, child: ConsultView(encounterId: s.pathParameters['id']!)),
+          ),
+        ],
+      ),
+    ],
+  );
+}
 
 class NkwaClinicApp extends StatelessWidget {
-  const NkwaClinicApp({super.key});
+  const NkwaClinicApp({super.key, required this.router});
+  final GoRouter router;
 
   @override
   Widget build(BuildContext context) => MaterialApp.router(
         title: 'Nkwa Health',
         theme: NkwaTheme.light(),
         darkTheme: NkwaTheme.dark(),
-        routerConfig: _router,
+        routerConfig: router,
         debugShowCheckedModeBanner: false,
       );
 }

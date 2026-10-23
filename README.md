@@ -22,7 +22,7 @@ make web-demo                 # Flutter app with demo data, no backend → http:
 make db-migrate db-seed       # safe to re-run; migrates dev + test branches
 make api                      # terminal 1: Go API on :8081
 make web                      # terminal 2: app on :8080, signed in as front desk
-AS=doctor-1 make web          # …or as another role: front-desk-1, doctor-1, nurse-1, billing-1, admin-1
+AS=doctor-1 make web          # …or another role: front-desk-1, doctor-1, nurse-1, lab-1, lab-2, pharmacist-1, billing-1, admin-1
 make test
 ```
 

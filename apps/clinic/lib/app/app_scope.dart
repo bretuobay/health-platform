@@ -10,6 +10,10 @@ class AppScope extends InheritedWidget {
     required this.queue,
     required this.encounters,
     required this.billing,
+    required this.lab,
+    required this.pharmacy,
+    required this.claims,
+    required this.profile,
     this.outbox,
     required this.facilityName,
     required this.demo,
@@ -20,6 +24,10 @@ class AppScope extends InheritedWidget {
   final QueueRepository queue;
   final EncounterRepository encounters;
   final BillingRepository billing;
+  final LabRepository lab;
+  final PharmacyRepository pharmacy;
+  final ClaimsRepository claims;
+  final StaffProfile profile;
   final OfflineOutbox? outbox; // null in demo mode
   final String facilityName;
   final bool demo;

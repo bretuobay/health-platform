@@ -64,17 +64,34 @@ class CatalogItem {
       ingredient: j['ingredient'] as String?, unit: j['unit'] as String?);
 }
 
+/// A verified lab value shown to the clinician.
+@immutable
+class ResultValue {
+  const ResultValue(this.name, this.value, this.flag, {this.unit, this.refRange});
+  final String name, value, flag;
+  final String? unit, refRange;
+
+  bool get abnormal => flag != 'normal';
+  bool get critical => flag.startsWith('critical');
+
+  factory ResultValue.fromJson(Map<String, dynamic> j) => ResultValue(j['name'] as String, j['value'] as String,
+      j['flag'] as String, unit: j['unit'] as String?, refRange: j['refRange'] as String?);
+}
+
 @immutable
 class ClinicalOrder {
-  const ClinicalOrder(this.id, this.item, this.quantity, this.status, {this.instructions, this.overrideReason});
+  const ClinicalOrder(this.id, this.item, this.quantity, this.status,
+      {this.instructions, this.overrideReason, this.results = const []});
   final String id, status;
   final CatalogItem item;
   final int quantity;
   final String? instructions, overrideReason;
+  final List<ResultValue> results;
 
   factory ClinicalOrder.fromJson(Map<String, dynamic> j) => ClinicalOrder(j['id'] as String,
       CatalogItem.fromJson(j['item'] as Map<String, dynamic>), j['quantity'] as int, j['status'] as String,
-      instructions: j['instructions'] as String?, overrideReason: j['overrideReason'] as String?);
+      instructions: j['instructions'] as String?, overrideReason: j['overrideReason'] as String?,
+      results: [for (final r in (j['results'] as List?) ?? const []) ResultValue.fromJson(r as Map<String, dynamic>)]);
 }
 
 @immutable

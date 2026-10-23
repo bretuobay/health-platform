@@ -6,17 +6,24 @@ import 'package:nkwa_ui/nkwa_ui.dart';
 import 'app_scope.dart';
 
 class Destination {
-  const Destination(this.path, this.label, this.icon);
-  final String path, label;
+  const Destination(this.path, this.label, this.icon, this.permission);
+  final String path, label, permission;
   final IconData icon;
 }
 
+/// Each module appears only for roles holding its permission. The API
+/// enforces the same permissions; hiding is for clarity, not security.
 const destinations = [
-  Destination('/front-desk', 'Front desk', Icons.badge_outlined),
-  Destination('/worklist', 'Consult', Icons.medical_services_outlined),
-  Destination('/billing', 'Billing', Icons.receipt_long_outlined),
-  Destination('/queue', 'Queue board', Icons.tv_outlined),
+  Destination('/front-desk', 'Front desk', Icons.badge_outlined, 'patient:write'),
+  Destination('/worklist', 'Consult', Icons.medical_services_outlined, 'encounter:write'),
+  Destination('/lab', 'Laboratory', Icons.biotech_outlined, 'lab:work'),
+  Destination('/pharmacy', 'Pharmacy', Icons.medication_outlined, 'pharmacy:dispense'),
+  Destination('/billing', 'Billing', Icons.receipt_long_outlined, 'billing:manage'),
+  Destination('/claims', 'NHIS claims', Icons.assignment_turned_in_outlined, 'claims:manage'),
+  Destination('/queue', 'Queue board', Icons.tv_outlined, 'queue:manage'),
 ];
+
+List<Destination> destinationsFor(StaffProfile p) => [for (final d in destinations) if (p.can(d.permission)) d];
 
 /// Mirrors `@baobab-web/ui` AppShell: sticky header (bg-surface, border-b),
 /// a 256px sidebar from `md` up, and a 288px drawer with scrim below it.
@@ -56,12 +63,19 @@ class AppShell extends StatelessWidget {
               if (MediaQuery.sizeOf(context).width >= NkwaBreakpoint.sm)
                 Padding(
                   padding: const EdgeInsets.only(right: NkwaSpace.s3),
-                  child: Text(scope.facilityName, style: Theme.of(context).textTheme.labelMedium),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(scope.profile.name, style: Theme.of(context).textTheme.labelMedium),
+                    Text(scope.profile.facility, style: Theme.of(context).textTheme.bodySmall),
+                  ]),
                 ),
-              CircleAvatar(
-                radius: 16,
-                backgroundColor: p.primarySubtle,
-                child: Text('FD', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.primary)),
+              Tooltip(
+                message: '${scope.profile.name} · ${scope.profile.role.replaceAll('_', ' ')}',
+                child: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: p.primarySubtle,
+                  child: Text(scope.profile.initials,
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.primary)),
+                ),
               ),
             ]),
           ),
@@ -90,7 +104,7 @@ class _Nav extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(NkwaSpace.md), children: [
         if (inDrawer) ...[const BrandLogo(size: 32), const SizedBox(height: NkwaSpace.lg)],
-        for (final d in destinations)
+        for (final d in destinationsFor(AppScope.of(context).profile))
           SidebarItem(
             icon: d.icon,
             label: d.label,

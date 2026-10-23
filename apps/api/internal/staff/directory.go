@@ -4,10 +4,12 @@ package staff
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/auth"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/db"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/httpx"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/tenant"
 )
 
@@ -38,4 +40,28 @@ func (DevVerifier) Verify(_ context.Context, token string) (auth.Identity, error
 		return auth.Identity{}, errors.New("dev token must be dev:<subject>")
 	}
 	return auth.Identity{Subject: sub}, nil
+}
+
+// Me serves the signed-in staff member's profile so clients can show only
+// the modules their role allows (the API still enforces every permission).
+func Me(d Directory) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, err := tenant.From(r.Context())
+		if err != nil {
+			httpx.Error(w, http.StatusUnauthorized, "not signed in")
+			return
+		}
+		var name, role, facility string
+		if err := d.Pool.QueryRow(r.Context(), `select s.full_name, s.role, f.name from staff s
+			join facilities f on f.id = s.facility_id where s.id = $1`, p.StaffID).Scan(&name, &role, &facility); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "profile lookup failed")
+			return
+		}
+		perms := make([]string, len(p.Permissions))
+		for i, x := range p.Permissions {
+			perms[i] = string(x)
+		}
+		httpx.JSON(w, http.StatusOK, map[string]any{"staffId": p.StaffID, "name": name, "role": role,
+			"facility": facility, "permissions": perms})
+	}
 }

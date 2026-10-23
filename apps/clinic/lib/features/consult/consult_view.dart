@@ -22,8 +22,8 @@ class ConsultView extends StatelessWidget {
             WidgetsBinding.instance.addPostFrameCallback(
                 (_) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t))));
           }
-          if (vm.takeAllergyPrompt() case final p?) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => _showAllergyDialog(context, vm, p));
+          if (vm.takeAlertPrompt() case final p?) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _showAlertDialog(context, vm, p));
           }
           final s = vm.summary;
           if (s == null) {
@@ -57,23 +57,27 @@ class ConsultView extends StatelessWidget {
         },
       );
 
-  Future<void> _showAllergyDialog(BuildContext context, ConsultViewModel vm, PendingAllergy p) async {
+  Future<void> _showAlertDialog(BuildContext context, ConsultViewModel vm, PendingAlert p) async {
     final reason = TextEditingController();
+    final allergy = p.kind == AlertKind.allergy;
     final ok = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog(
-        icon: Icon(Icons.warning_amber_rounded, color: c.ui.danger, size: 32),
-        title: const Text('Allergy alert'),
+        icon: Icon(Icons.warning_amber_rounded, color: allergy ? c.ui.danger : c.ui.warning, size: 32),
+        title: Text(allergy ? 'Allergy alert' : 'Drug interaction'),
         content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
+          constraints: const BoxConstraints(maxWidth: 460),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(p.message),
+            for (final d in p.details)
+              Padding(padding: const EdgeInsets.only(top: NkwaSpace.sm), child: Text('• $d')),
             const SizedBox(height: NkwaSpace.md),
             TextField(
               controller: reason,
               maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Reason to override (recorded and audited)'),
+              decoration: InputDecoration(
+                  labelText: allergy ? 'Reason to override (recorded and audited)' : 'Clinical justification (recorded and audited)'),
             ),
           ]),
         ),
@@ -81,15 +85,15 @@ class ConsultView extends StatelessWidget {
           FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel order')),
           TextButton(
             onPressed: () => reason.text.trim().isEmpty ? null : Navigator.pop(c, true),
-            child: Text('Override and prescribe', style: TextStyle(color: c.ui.danger)),
+            child: Text(allergy ? 'Override and prescribe' : 'Prescribe anyway', style: TextStyle(color: c.ui.danger)),
           ),
         ],
       ),
     );
     if (ok == true) {
-      await vm.overrideAllergy(reason.text);
+      await vm.overrideAlert(reason.text);
     } else {
-      vm.cancelAllergy();
+      vm.cancelAlert();
     }
   }
 }
@@ -504,9 +508,26 @@ class _OrdersCard extends StatelessWidget {
                         style: t.bodySmall),
                   if (o.overrideReason != null)
                     Text('Allergy override: ${o.overrideReason}', style: t.bodySmall?.copyWith(color: context.ui.danger)),
+                  for (final r in o.results)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text.rich(TextSpan(children: [
+                        TextSpan(text: '${r.name}: '),
+                        TextSpan(
+                          text: '${r.value}${r.unit == null ? '' : ' ${r.unit}'}',
+                          style: TextStyle(
+                              fontWeight: r.abnormal ? FontWeight.w700 : FontWeight.w400,
+                              color: r.critical ? context.ui.danger : r.abnormal ? context.ui.warning : null),
+                        ),
+                        if (r.refRange != null && r.refRange!.isNotEmpty) TextSpan(text: '  (${r.refRange})', style: t.bodySmall),
+                      ])),
+                    ),
                 ]),
               ),
-              StatusPill(o.status),
+              StatusPill(o.results.isNotEmpty ? 'resulted' : o.status,
+                  tone: o.results.any((r) => r.critical)
+                      ? PillTone.critical
+                      : o.results.isNotEmpty ? PillTone.info : PillTone.neutral),
             ]),
           ),
         const Divider(),

@@ -1,22 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nkwa_clinic/app/app_scope.dart';
-import 'package:nkwa_clinic/data/demo_clinic.dart';
-import 'package:nkwa_clinic/data/demo_repositories.dart';
-import 'package:nkwa_clinic/main.dart';
+import 'package:nkwa_core/nkwa_core.dart';
 
-final _patients = DemoPatientRepository();
-final _clinic = DemoClinic(_patients);
+import 'support.dart';
 
-Widget app() => AppScope(
-      patients: _patients,
-      queue: DemoQueueRepository(),
-      encounters: _clinic,
-      billing: _clinic,
-      facilityName: 'Test Hospital',
-      demo: true,
-      child: const NkwaClinicApp(),
-    );
+const doctor = StaffProfile('Dr. Kwame Mensah', 'doctor', 'Asafo Hospital', {
+  'patient:read', 'queue:manage', 'encounter:read', 'encounter:write', 'lab:read', 'lab:verify',
+});
 
 void main() {
   for (final size in [const Size(1280, 800), const Size(390, 844)]) {
@@ -24,9 +14,22 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(app());
+      await tester.pumpWidget(World().app(StaffProfile.demo));
       await tester.pumpAndSettle();
       expect(find.text('Who is the patient?'), findsOneWidget);
     });
   }
+
+  testWidgets('a doctor sees only clinical modules and lands on Consult', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(World().app(doctor));
+    await tester.pumpAndSettle();
+    expect(find.text('My consultations'), findsOneWidget); // landed on Consult
+    for (final hidden in ['Front desk', 'Billing', 'Pharmacy', 'NHIS claims', 'Laboratory']) {
+      expect(find.text(hidden), findsNothing, reason: '$hidden must be hidden from doctors');
+    }
+    expect(find.text('KM'), findsOneWidget); // initials, title skipped
+  });
 }
