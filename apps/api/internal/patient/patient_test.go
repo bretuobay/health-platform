@@ -95,6 +95,8 @@ func (f *fakeUoW) Insert(_ context.Context, r Registration, now time.Time) (Pati
 	f.patients = append(f.patients, p)
 	return p, nil
 }
+func (f *fakeUoW) Allergies(context.Context, ID) ([]Allergy, error) { return nil, nil }
+func (f *fakeUoW) AddAllergy(context.Context, ID, Allergy) error    { return nil }
 func (f *fakeUoW) Audit(_ context.Context, e audit.Event) error {
 	f.audits = append(f.audits, e)
 	return nil

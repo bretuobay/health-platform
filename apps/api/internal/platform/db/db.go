@@ -5,9 +5,11 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/tenant"
@@ -39,4 +41,16 @@ func (p *Pool) InTx(ctx context.Context, fn func(pgx.Tx) error) error {
 		}
 		return fn(tx)
 	})
+}
+
+// Postgres error codes the domain layers translate.
+const (
+	CodeForeignKeyViolation = "23503"
+	CodeUniqueViolation     = "23505"
+)
+
+// IsCode reports whether err is a Postgres error with the given SQLSTATE.
+func IsCode(err error, code string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == code
 }

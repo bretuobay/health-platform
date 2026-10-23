@@ -103,6 +103,37 @@ func Routes(svc *Service) func(chi.Router) {
 			}
 			httpx.JSON(w, http.StatusOK, toDTO(p))
 		})
+		r.With(auth.Require(tenant.PermPatientRead)).Get("/{id}/allergies", func(w http.ResponseWriter, req *http.Request) {
+			as, err := svc.Allergies(req.Context(), ID(chi.URLParam(req, "id")))
+			if err != nil {
+				writeErr(w, err)
+				return
+			}
+			type dto struct {
+				Substance string `json:"substance"`
+				Reaction  string `json:"reaction,omitempty"`
+			}
+			out := make([]dto, len(as))
+			for i, a := range as {
+				out[i] = dto{a.Substance, a.Reaction}
+			}
+			httpx.JSON(w, http.StatusOK, map[string]any{"allergies": out})
+		})
+		// Clinicians record allergies too, so patient:read + encounter:write would also be reasonable; keep write for now.
+		r.With(auth.Require(tenant.PermPatientWrite)).Post("/{id}/allergies", func(w http.ResponseWriter, req *http.Request) {
+			var body struct {
+				Substance string `json:"substance"`
+				Reaction  string `json:"reaction"`
+			}
+			if !httpx.Decode(w, req, &body) {
+				return
+			}
+			if err := svc.AddAllergy(req.Context(), ID(chi.URLParam(req, "id")), Allergy{body.Substance, body.Reaction}); err != nil {
+				writeErr(w, err)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		})
 		r.With(auth.Require(tenant.PermPatientWrite)).Post("/", func(w http.ResponseWriter, req *http.Request) {
 			var body registerReq
 			if !httpx.Decode(w, req, &body) {

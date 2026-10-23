@@ -12,7 +12,7 @@ db-migrate: ## Apply migrations (direct connection)
 	@$(ENV) for f in db/migrations/*.up.sql; do echo "→ $$f"; psql "$$DATABASE_LISTEN_URL" -v ON_ERROR_STOP=1 -q -f $$f; done
 
 db-seed: ## Load dev tenants, facilities and staff
-	@$(ENV) psql "$$DATABASE_LISTEN_URL" -v ON_ERROR_STOP=1 -q -f db/seed.sql && echo "seeded"
+	@$(ENV) psql "$$DATABASE_LISTEN_URL" -v ON_ERROR_STOP=1 -q -f db/seed.sql -f db/seed_reference.sql && echo "seeded"
 
 api: ## Run the Go API on :8081 (AUTH_MODE=dev)
 	@$(ENV) cd apps/api && go run ./cmd/api

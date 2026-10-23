@@ -15,9 +15,12 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/billing"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/encounter"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/patient"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/auth"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/db"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/outbox"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/queue"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/staff"
 )
@@ -59,6 +62,16 @@ func run() error {
 
 	patients := patient.NewService(patient.PostgresUoW{Pool: pool}, time.Now)
 	queues := queue.NewService(queue.PostgresUoW{Pool: pool}, time.Now, accra)
+	encounters := encounter.NewService(encounter.PostgresUoW{Pool: pool}, time.Now)
+	bills := &billing.Service{Pool: pool, Provider: newPaymentProvider()}
+
+	// Outbox relay: encounter.order_placed → billing charge. Woken by NOTIFY, polls as fallback.
+	outboxWake := db.NewListener()
+	go outboxWake.Run(ctx, listenPool, "nkwa_outbox")
+	wake, _ := outboxWake.Subscribe("")
+	relay := &outbox.Relay{Pool: pool, Wake: wake, Interval: 5 * time.Second,
+		Handlers: map[string]outbox.Handler{encounter.EventOrderPlaced: billing.HandleOrderPlaced}}
+	go relay.Run(ctx)
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer)
@@ -69,7 +82,13 @@ func run() error {
 		r.Use(auth.Middleware(verifier, staff.Directory{Pool: pool}))
 		r.Route("/patients", patient.Routes(patients))
 		r.Route("/queue", queue.Routes(queues, listener))
+		r.Route("/encounters", encounter.Routes(encounters))
+		r.Route("/reference", encounter.ReferenceRoutes(encounters))
+		r.Route("/billing", billing.Routes(bills))
 	})
+	if secret := os.Getenv("PAYSTACK_SECRET_KEY"); secret != "" {
+		r.Post("/webhooks/paystack", billing.PaystackWebhook(bills, secret))
+	}
 
 	srv := &http.Server{Addr: ":" + env("PORT", "8080"), Handler: r, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
@@ -91,6 +110,14 @@ func newVerifier(ctx context.Context) (auth.Verifier, error) {
 		return staff.DevVerifier{}, nil
 	}
 	return auth.NewJWKSVerifier(ctx, mustEnv("AUTH_JWKS_URL"), mustEnv("AUTH_ISSUER"), os.Getenv("AUTH_AUDIENCE"))
+}
+
+func newPaymentProvider() billing.Provider {
+	if key := os.Getenv("PAYSTACK_SECRET_KEY"); key != "" {
+		return &billing.Paystack{SecretKey: key, BaseURL: env("PAYSTACK_BASE_URL", "https://api.paystack.co")}
+	}
+	slog.Warn("PAYSTACK_SECRET_KEY unset: payments use the sandbox provider (auto-approve)")
+	return billing.Sandbox{}
 }
 
 func env(k, def string) string {

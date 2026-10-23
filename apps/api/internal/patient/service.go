@@ -16,6 +16,8 @@ type Store interface {
 	Search(ctx context.Context, q string, limit int) ([]Patient, error)
 	Get(ctx context.Context, id ID) (Patient, error)
 	Insert(ctx context.Context, r Registration, now time.Time) (Patient, error)
+	Allergies(ctx context.Context, id ID) ([]Allergy, error)
+	AddAllergy(ctx context.Context, id ID, a Allergy) error
 	Audit(ctx context.Context, e audit.Event) error
 }
 
@@ -107,4 +109,36 @@ func (s *Service) Get(ctx context.Context, id ID) (Patient, error) {
 		return Patient{}, ErrNotFound
 	}
 	return out, err
+}
+
+// Allergy is matched against drug ingredients when prescribing.
+type Allergy struct {
+	Substance string
+	Reaction  string
+}
+
+func (s *Service) Allergies(ctx context.Context, id ID) ([]Allergy, error) {
+	var out []Allergy
+	err := s.uow.InTx(ctx, func(st Store) error {
+		var err error
+		if out, err = st.Allergies(ctx, id); err != nil {
+			return err
+		}
+		return st.Audit(ctx, audit.Event{Action: audit.ActionRead, Resource: "patient.allergies", SubjectID: string(id)})
+	})
+	return out, err
+}
+
+func (s *Service) AddAllergy(ctx context.Context, id ID, a Allergy) error {
+	a.Substance = strings.ToLower(strings.TrimSpace(a.Substance))
+	if a.Substance == "" {
+		return fmt.Errorf("%w: substance required", ErrInvalid)
+	}
+	return s.uow.InTx(ctx, func(st Store) error {
+		if err := st.AddAllergy(ctx, id, a); err != nil {
+			return err
+		}
+		return st.Audit(ctx, audit.Event{Action: audit.ActionUpdate, Resource: "patient.allergies", SubjectID: string(id),
+			Meta: map[string]any{"substance": a.Substance}})
+	})
 }

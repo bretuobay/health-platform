@@ -17,10 +17,13 @@ type (
 type Permission string
 
 const (
-	PermPatientRead   Permission = "patient:read"
-	PermPatientWrite  Permission = "patient:write"
-	PermQueueManage   Permission = "queue:manage"
-	PermBreakTheGlass Permission = "patient:break_glass"
+	PermPatientRead    Permission = "patient:read"
+	PermPatientWrite   Permission = "patient:write"
+	PermQueueManage    Permission = "queue:manage"
+	PermBreakTheGlass  Permission = "patient:break_glass"
+	PermEncounterRead  Permission = "encounter:read"
+	PermEncounterWrite Permission = "encounter:write"
+	PermBillingManage  Permission = "billing:manage"
 )
 
 type Principal struct {
