@@ -27,21 +27,20 @@ void main() {
     final (w, encId) = await seenPatient();
     final vm = LabViewModel(w.ops);
     await vm.refresh();
-    final fbc = vm.items.single;
+    final fbc = vm.state.items.single;
     await vm.select(fbc);
-    expect(vm.report!.status, 'ordered');
+    expect(vm.state.report!.status, 'ordered');
     await vm.collect();
-    expect(vm.report!.accession, startsWith('L'));
-    final ids = {for (final l in vm.report!.lines) l.name: l.analyteId};
+    expect(vm.state.report!.accession, startsWith('L'));
+    final ids = {for (final l in vm.state.report!.lines) l.name: l.analyteId};
     vm
       ..setDraft(ids['Haemoglobin']!, '5.8')
       ..setDraft(ids['White cell count']!, '14.2')
       ..setDraft(ids['Platelets']!, '210');
-    await vm.saveResults();
-    expect(vm.takeToast(), contains('CRITICAL'));
-    expect(vm.items.single.critical, isTrue);
+    expect(await vm.saveResults(), contains('CRITICAL'));
+    expect(vm.state.items.single.critical, isTrue);
     await vm.verify();
-    expect(vm.report!.verified, isTrue);
+    expect(vm.state.report!.verified, isTrue);
 
     final summary = (await w.clinic.summary(encId) as Ok<EncounterSummary>).value;
     final results = summary.orders.firstWhere((o) => o.item.code == 'LAB-FBC').results;

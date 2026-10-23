@@ -10,14 +10,11 @@ class LabView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<LabViewModel>(
-        create: (c) => LabViewModel(AppScope.of(c).lab),
+        create: (c) => LabViewModel(AppScope.of(c).lab)..load(),
         builder: (context, vm) {
-          if (vm.takeToast() case final t?) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t))));
-          }
           final wide = MediaQuery.sizeOf(context).width >= NkwaBreakpoint.lg;
           final list = _Worklist(vm);
-          final detail = vm.selected == null
+          final detail = vm.state.selected == null
               ? const Card(child: EmptyState(icon: Icons.biotech_outlined, title: 'Select a test from the worklist'))
               : _Bench(vm);
           return Padding(
@@ -35,7 +32,7 @@ class LabView extends StatelessWidget {
                         const SizedBox(width: NkwaSpace.md),
                         Expanded(child: SingleChildScrollView(child: detail)),
                       ])
-                    : vm.selected == null
+                    : vm.state.selected == null
                         ? list
                         : ListView(children: [
                             TextButton.icon(onPressed: vm.clearSelection, icon: const Icon(Icons.arrow_back), label: const Text('Worklist')),
@@ -48,6 +45,13 @@ class LabView extends StatelessWidget {
       );
 }
 
+Future<void> _showOutcome(BuildContext context, Future<String?> action) async {
+  final message = await action;
+  if (message != null && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
 class _Worklist extends StatelessWidget {
   const _Worklist(this.vm);
   final LabViewModel vm;
@@ -56,7 +60,7 @@ class _Worklist extends StatelessWidget {
   Widget build(BuildContext context) {
     const groups = [('ordered', 'To collect'), ('in_progress', 'In progress'), ('completed', 'Verified today')];
     return Card(
-      child: vm.items.isEmpty
+      child: vm.state.items.isEmpty
           ? const EmptyState(icon: Icons.task_alt, title: 'No lab work waiting')
           : ListView(children: [
               for (final (status, label) in groups)
@@ -67,7 +71,7 @@ class _Worklist extends StatelessWidget {
                   ),
                   for (final i in rows)
                     ListTile(
-                      selected: vm.selected?.orderId == i.orderId,
+                      selected: vm.state.selected?.orderId == i.orderId,
                       onTap: () => vm.select(i),
                       leading: i.critical
                           ? Icon(Icons.warning_amber_rounded, color: context.ui.danger)
@@ -88,8 +92,8 @@ class _Bench extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final i = vm.selected!;
-    final r = vm.report;
+    final i = vm.state.selected!;
+    final r = vm.state.report;
     final t = Theme.of(context).textTheme;
     return Card(
       child: Padding(
@@ -105,7 +109,7 @@ class _Bench extends StatelessWidget {
             if (r?.accession case final acc?) StatusPill(acc, icon: Icons.qr_code_2),
           ]),
           const SizedBox(height: NkwaSpace.lg),
-          if (vm.failure case final f?) ...[
+          if (vm.state.failure case final f?) ...[
             Text(f.message, style: TextStyle(color: context.ui.danger)),
             const SizedBox(height: NkwaSpace.md),
           ],
@@ -117,7 +121,7 @@ class _Bench extends StatelessWidget {
               title: 'Sample not collected yet',
               message: 'Collecting assigns the accession number to print on the tube label.',
               action: FilledButton.icon(
-                onPressed: vm.busy ? null : vm.collect,
+                onPressed: vm.state.busy ? null : () => _showOutcome(context, vm.collect()),
                 icon: const Icon(Icons.qr_code_2),
                 label: const Text('Collect sample'),
               ),
@@ -133,9 +137,9 @@ class _Bench extends StatelessWidget {
               ])
             else
               Wrap(spacing: NkwaSpace.sm, runSpacing: NkwaSpace.sm, alignment: WrapAlignment.end, children: [
-                OutlinedButton(onPressed: vm.busy ? null : vm.saveResults, child: const Text('Save results')),
+                OutlinedButton(onPressed: vm.state.busy ? null : () => _showOutcome(context, vm.saveResults()), child: const Text('Save results')),
                 FilledButton.icon(
-                  onPressed: vm.busy || r.lines.any((l) => l.value == null) ? null : vm.verify,
+                  onPressed: vm.state.busy || r.lines.any((l) => l.value == null) ? null : () => _showOutcome(context, vm.verify()),
                   icon: const Icon(Icons.verified_outlined),
                   label: const Text('Verify & release'),
                 ),
@@ -171,15 +175,15 @@ class _ResultRow extends StatelessWidget {
                 : PillTone.success;
     final input = l.isChoice
         ? DropdownButtonFormField<String>(
-            key: ValueKey('${vm.selected?.orderId}/${l.analyteId}'),
-            initialValue: vm.drafts[l.analyteId],
+            key: ValueKey('${vm.state.selected?.orderId}/${l.analyteId}'),
+            initialValue: vm.state.drafts[l.analyteId],
             decoration: InputDecoration(labelText: l.name),
             items: [for (final c in l.choices) DropdownMenuItem(value: c, child: Text(c))],
             onChanged: readOnly ? null : (v) => vm.setDraft(l.analyteId, v ?? ''),
           )
         : TextFormField(
-            key: ValueKey('${vm.selected?.orderId}/${l.analyteId}'),
-            initialValue: vm.drafts[l.analyteId],
+            key: ValueKey('${vm.state.selected?.orderId}/${l.analyteId}'),
+            initialValue: vm.state.drafts[l.analyteId],
             enabled: !readOnly,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(labelText: l.name, suffixText: l.unit),
