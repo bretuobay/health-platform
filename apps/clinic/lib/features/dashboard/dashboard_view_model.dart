@@ -2,18 +2,31 @@ import 'package:flutter/foundation.dart';
 import 'package:nkwa_core/nkwa_core.dart';
 
 final class DashboardState {
-  DashboardState({this.days = 7, this.data, this.failure, Set<String> tables = const {}}) : tables = Set.unmodifiable(tables);
+  DashboardState({
+    this.days = 7,
+    this.data,
+    this.failure,
+    Set<String> tables = const {},
+  }) : tables = Set.unmodifiable(tables);
 
   final int days;
   final DashboardData? data;
   final Failure? failure;
   final Set<String> tables;
 
-  DashboardState copyWith({int? days, DashboardData? data, Failure? failure, Set<String>? tables, bool clearData = false, bool clearFailure = false}) => DashboardState(
+  DashboardState copyWith({
+    int? days,
+    DashboardData? data,
+    Failure? failure,
+    Set<String>? tables,
+    bool clearData = false,
+    bool clearFailure = false,
+  }) => DashboardState(
     days: days ?? this.days,
     data: clearData ? null : data ?? this.data,
     failure: clearFailure ? null : failure ?? this.failure,
-    tables: tables ?? this.tables);
+    tables: tables ?? this.tables,
+  );
 }
 
 class DashboardViewModel extends ChangeNotifier {
