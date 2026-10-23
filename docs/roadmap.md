@@ -73,7 +73,7 @@ Walk-in → token → doctor calls → vitals + note + diagnosis + lab order + p
 - External penetration test (PRD Gate 2). Data-residency decision executed (Neon EU vs Cloud SQL `africa-south1`).
 - P2: HR rosters, leave, credential-expiry alerts.
 
-## Decisions needed from you before Phase 1
-1. **Data residency**: are EU-hosted Neon dev/pilot databases acceptable for now? (Recommend: yes for dev, decide before the first real patient.)
-2. **Payments provider order**: Paystack first (matches the ecosystem), Hubtel second? (Recommend: yes.)
-3. **Identity for staff**: Neon Auth now, or wire eco `apps/accounts` from day one? (Recommend: Neon Auth now; the JWKS port makes switching cheap.)
+## Decisions (confirmed 2026-10-23)
+1. **Database:** Neon for dev and testing (a branch per PR in CI). **Self-hosted Postgres for production later.** The rule that follows: no Neon-only features in app code (plain pgx, standard extensions only: `pg_trgm`, `pgcrypto`). Local dev uses Postgres in Docker, so the self-hosted path gets exercised every day.
+2. **Payments:** Paystack first, Hubtel second, both behind one `payments.Provider` port.
+3. **Staff identity:** Neon Auth (managed Better Auth) now; **self-hosted Better Auth later.** Both issue JWTs verifiable via JWKS, so the switch is `AUTH_JWKS_URL` / `AUTH_ISSUER` config only. Staff roles stay in Nkwa's database, never in the IdP.
