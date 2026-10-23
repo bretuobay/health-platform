@@ -49,7 +49,8 @@ class _Stepper extends StatelessWidget {
       FrontDeskStep.done => 2,
     };
     const labels = ['Find or register', 'Check in', 'Token'];
-    return Row(children: [
+    final wide = MediaQuery.sizeOf(context).width >= NkwaBreakpoint.sm;
+    final row = Row(children: [
       for (var i = 0; i < labels.length; i++) ...[
         if (i > 0) Expanded(child: Divider(color: i <= current ? scheme.primary : scheme.outlineVariant, thickness: 2)),
         CircleAvatar(
@@ -58,10 +59,20 @@ class _Stepper extends StatelessWidget {
           foregroundColor: i <= current ? scheme.onPrimary : scheme.onSurfaceVariant,
           child: i < current ? const Icon(Icons.check, size: 16) : Text('${i + 1}'),
         ),
-        const SizedBox(width: NkwaSpace.sm),
-        Text(labels[i], style: TextStyle(fontWeight: i == current ? FontWeight.w700 : FontWeight.w400)),
+        if (wide) ...[
+          const SizedBox(width: NkwaSpace.sm),
+          Text(labels[i], style: TextStyle(fontWeight: i == current ? FontWeight.w700 : FontWeight.w400)),
+        ],
         const SizedBox(width: NkwaSpace.sm),
       ],
+    ]);
+    if (wide) return row;
+    // Phones: circles only in the row, current step named underneath.
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      row,
+      const SizedBox(height: NkwaSpace.sm),
+      Text('Step ${current + 1} of ${labels.length}: ${labels[current]}',
+          style: const TextStyle(fontWeight: FontWeight.w700)),
     ]);
   }
 }
