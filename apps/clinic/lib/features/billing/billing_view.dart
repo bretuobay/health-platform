@@ -10,11 +10,11 @@ class BillingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<BillingViewModel>(
-        create: (c) => BillingViewModel(AppScope.of(c).billing, AppScope.of(c).patients),
+        create: (c) => BillingViewModel(AppScope.of(c).billing, AppScope.of(c).patients)..load(),
         builder: (context, vm) {
           final wide = MediaQuery.sizeOf(context).width >= NkwaBreakpoint.lg;
           final list = _BillList(vm);
-          final detail = vm.selected == null
+          final detail = vm.state.selected == null
               ? const Card(child: EmptyState(icon: Icons.receipt_long_outlined, title: 'Select a patient to see their bill'))
               : _BillDetail(vm);
           return Padding(
@@ -32,7 +32,7 @@ class BillingView extends StatelessWidget {
                         const SizedBox(width: NkwaSpace.md),
                         Expanded(child: SingleChildScrollView(child: detail)),
                       ])
-                    : vm.selected == null
+                    : vm.state.selected == null
                         ? list
                         : ListView(children: [
                             TextButton.icon(
@@ -64,7 +64,7 @@ class _BillList extends StatelessWidget {
           child: Row(children: [
             Expanded(child: Text('Today · ${rows.length}', style: t.titleMedium)),
             Text('Show paid', style: t.labelMedium),
-            Switch(value: vm.showSettled, onChanged: vm.toggleSettled),
+            Switch(value: vm.state.showSettled, onChanged: vm.toggleSettled),
           ]),
         ),
         const Divider(),
@@ -82,7 +82,7 @@ class _BillList extends StatelessWidget {
               separatorBuilder: (_, __) => const Divider(),
               itemBuilder: (context, i) {
                 final r = rows[i];
-                final selected = vm.selected?.encounterId == r.encounterId;
+                final selected = vm.state.selected?.encounterId == r.encounterId;
                 return ListTile(
                   selected: selected,
                   onTap: () => vm.select(r),
@@ -111,7 +111,7 @@ class _BillDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final b = vm.bill;
+    final b = vm.state.bill;
     final t = Theme.of(context).textTheme;
     if (b == null) return const Card(child: Padding(padding: EdgeInsets.all(NkwaSpace.xl), child: Center(child: CircularProgressIndicator())));
     final money = t.bodyLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
@@ -120,8 +120,8 @@ class _BillDetail extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(NkwaSpace.md),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(vm.selected!.patientName, style: t.titleLarge),
-            Text('${vm.selected!.mrn}${vm.patient != null ? ' · ${vm.patient!.phone}' : ''}', style: t.bodyMedium),
+            Text(vm.state.selected!.patientName, style: t.titleLarge),
+            Text('${vm.state.selected!.mrn}${vm.state.patient != null ? ' · ${vm.state.patient!.phone}' : ''}', style: t.bodyMedium),
             const SizedBox(height: NkwaSpace.md),
             const Divider(),
             for (final c in b.charges)
@@ -152,7 +152,7 @@ class _BillDetail extends StatelessWidget {
         ),
       ),
       const SizedBox(height: NkwaSpace.md),
-      if (vm.lastPayment case final p?)
+      if (vm.state.lastPayment case final p?)
         _Receipt(vm, p)
       else if (b.balance.value > 0)
         _PayPanel(vm, b.balance),
@@ -189,7 +189,7 @@ class _PayPanel extends StatefulWidget {
 
 class _PayPanelState extends State<_PayPanel> {
   late final _amount = TextEditingController(text: (widget.balance.value / 100).toStringAsFixed(2));
-  late final _phone = TextEditingController(text: widget.vm.momoPhone);
+  late final _phone = TextEditingController(text: widget.vm.state.momoPhone);
 
   @override
   void dispose() {
@@ -218,7 +218,7 @@ class _PayPanelState extends State<_PayPanel> {
               ButtonSegment(value: PaymentMethod.cash, label: Text('Cash'), icon: Icon(Icons.payments_outlined)),
               ButtonSegment(value: PaymentMethod.momo, label: Text('Mobile money'), icon: Icon(Icons.phone_android)),
             ],
-            selected: {vm.method},
+            selected: {vm.state.method},
             onSelectionChanged: (s) => vm.setMethod(s.first),
           ),
           const SizedBox(height: NkwaSpace.md),
@@ -227,7 +227,7 @@ class _PayPanelState extends State<_PayPanel> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(labelText: 'Amount', prefixText: 'GH₵ '),
           ),
-          if (vm.method == PaymentMethod.momo) ...[
+          if (vm.state.method == PaymentMethod.momo) ...[
             const SizedBox(height: NkwaSpace.md),
             TextField(
               controller: _phone,
@@ -239,22 +239,22 @@ class _PayPanelState extends State<_PayPanel> {
               ),
             ),
           ],
-          if (vm.failure case final f?) ...[
+          if (vm.state.failure case final f?) ...[
             const SizedBox(height: NkwaSpace.sm),
             Text(f.message, style: TextStyle(color: context.ui.danger)),
           ],
           const SizedBox(height: NkwaSpace.lg),
           FilledButton.icon(
-            onPressed: vm.busy || (vm.method == PaymentMethod.momo && net == null)
+            onPressed: vm.state.busy || (vm.state.method == PaymentMethod.momo && net == null)
                 ? null
                 : () {
                     final a = _parsed;
                     if (a != null) vm.pay(a);
                   },
-            icon: vm.busy
+            icon: vm.state.busy
                 ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.check),
-            label: Text(vm.method == PaymentMethod.cash ? 'Record cash payment' : 'Send MoMo prompt'),
+            label: Text(vm.state.method == PaymentMethod.cash ? 'Record cash payment' : 'Send MoMo prompt'),
           ),
         ]),
       ),
@@ -287,7 +287,7 @@ class _Receipt extends StatelessWidget {
           const SizedBox(height: NkwaSpace.sm),
           Text(ok ? '${p.amount.cedis} received' : pending ? 'Waiting for patient to approve' : 'Payment failed',
               style: t.titleLarge),
-          if (vm.lastMessage.isNotEmpty) Text(vm.lastMessage, style: t.bodyMedium),
+          if (vm.state.lastMessage.isNotEmpty) Text(vm.state.lastMessage, style: t.bodyMedium),
           if (p.providerRef != null) Text('Ref ${p.providerRef}', style: t.bodySmall),
           const SizedBox(height: NkwaSpace.lg),
           Wrap(spacing: NkwaSpace.sm, children: [
