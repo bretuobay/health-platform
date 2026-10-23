@@ -1,6 +1,6 @@
 # Nkwa Health: Roadmap
 
-Status 2026-10-23. Maps the PRD's P0/P1/P2 modules to build phases. Phase 0 is done; **Phase 1 is next**.
+Status 2026-10-23. What stands between this and a live hospital: [`gaps-to-production.md`](gaps-to-production.md). Maps the PRD's P0/P1/P2 modules to build phases. Phase 0 is done; **Phase 1 is next**.
 
 ## Where we are (Phase 0: foundation) ✅
 
