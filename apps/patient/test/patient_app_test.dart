@@ -10,15 +10,15 @@ void main() {
   test('sign-in validates phone and code, then loads family profiles', () async {
     final s = SessionViewModel(connect: (_) => DemoPortal());
     s.submitPhone('12345');
-    expect(s.failure, isNotNull);
+    expect(s.state.failure, isNotNull);
     s.submitPhone('0244 123 456');
-    expect(s.step, SignInStep.code);
-    expect(s.phone, '+233244123456');
+    expect(s.state.step, SignInStep.code);
+    expect(s.state.phone, '+233244123456');
     await s.submitCode('12');
-    expect(s.step, SignInStep.code);
+    expect(s.state.step, SignInStep.code);
     await s.submitCode('123456');
-    expect(s.step, SignInStep.signedIn);
-    expect(s.profiles.length, 2);
+    expect(s.state.step, SignInStep.signedIn);
+    expect(s.state.profiles.length, 2);
   });
 
   test('queue updates while polling; bill paid via MoMo', () async {

@@ -44,7 +44,7 @@ class NkwaPatientApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         home: ListenableBuilder(
           listenable: session,
-          builder: (context, _) => session.step == SignInStep.signedIn
+          builder: (context, _) => session.state.step == SignInStep.signedIn
               ? HomeView(session: session)
               : SignInView(vm: session, hospital: _hospital, demo: demo),
         ),

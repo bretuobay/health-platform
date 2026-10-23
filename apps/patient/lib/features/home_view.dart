@@ -21,23 +21,23 @@ class _HomeViewState extends State<HomeView> {
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
-    final p = s.current!;
+    final p = s.state.current!;
     return ViewModelBuilder<HomeViewModel>(
       key: ValueKey(p.id), // a new ViewModel per profile
-      create: (_) => HomeViewModel(s.portal!, p)..load(),
+      create: (_) => HomeViewModel(s.state.portal!, p)..load(),
       builder: (context, vm) {
-        final pages = [_QueueTab(vm), _ResultsTab(vm), _MedicinesTab(vm), _BillsTab(vm, s.phone)];
+        final pages = [_QueueTab(vm), _ResultsTab(vm), _MedicinesTab(vm), _BillsTab(vm, s.state.phone)];
         return Scaffold(
           appBar: AppBar(
             // Phones: mark only, so the family switcher and actions keep their room.
             title: BrandLogo(size: 28, markOnly: MediaQuery.sizeOf(context).width < NkwaBreakpoint.sm),
             actions: [
-              if (s.profiles.length > 1)
+              if (s.state.profiles.length > 1)
                 PopupMenuButton<Profile>(
                   tooltip: 'Switch family member',
                   onSelected: s.select,
                   itemBuilder: (_) => [
-                    for (final x in s.profiles)
+                    for (final x in s.state.profiles)
                       PopupMenuItem(value: x, child: Text('${x.name} · ${x.ageAt(DateTime.now())} yrs')),
                   ],
                   child: Container(
@@ -55,7 +55,7 @@ class _HomeViewState extends State<HomeView> {
               const ThemeModeButton(),
               IconButton(
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => PrivacyView(repo: s.portal!.privacy, profile: p))),
+                    builder: (_) => PrivacyView(repo: s.state.portal!.privacy, profile: p))),
                 icon: const Icon(Icons.shield_outlined),
                 tooltip: 'Privacy',
               ),

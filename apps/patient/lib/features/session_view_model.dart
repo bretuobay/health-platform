@@ -3,75 +3,89 @@ import 'package:nkwa_core/nkwa_core.dart';
 
 enum SignInStep { phone, code, signedIn }
 
+final class SessionState {
+  SessionState({
+    this.step = SignInStep.phone,
+    this.phone = '',
+    this.failure,
+    this.busy = false,
+    this.portal,
+    List<Profile> profiles = const [],
+    this.current,
+  }) : profiles = List.unmodifiable(profiles);
+
+  final SignInStep step;
+  final String phone;
+  final Failure? failure;
+  final bool busy;
+  final PortalRepository? portal;
+  final List<Profile> profiles;
+  final Profile? current;
+
+  SessionState copyWith({
+    SignInStep? step,
+    String? phone,
+    Failure? failure,
+    bool? busy,
+    PortalRepository? portal,
+    List<Profile>? profiles,
+    Profile? current,
+    bool clearFailure = false,
+    bool clearPortal = false,
+    bool clearCurrent = false,
+  }) => SessionState(
+    step: step ?? this.step,
+    phone: phone ?? this.phone,
+    failure: clearFailure ? null : failure ?? this.failure,
+    busy: busy ?? this.busy,
+    portal: clearPortal ? null : portal ?? this.portal,
+    profiles: profiles ?? this.profiles,
+    current: clearCurrent ? null : current ?? this.current,
+  );
+}
+
 /// Phone sign-in → family profiles. OTP delivery is the IdP's job (Neon Auth
 /// / Better Auth phone OTP); in demo and dev mode any 6-digit code is accepted.
 class SessionViewModel extends ChangeNotifier {
-  SessionViewModel({required this.connect});
+  SessionViewModel({required PortalRepository Function(String phone) connect}) : _connect = connect;
 
-  /// Builds the portal repository for a verified phone.
-  final PortalRepository Function(String phone) connect;
-
-  SignInStep step = SignInStep.phone;
-  String phone = '';
-  Failure? failure;
-  bool busy = false;
-  PortalRepository? portal;
-  List<Profile> profiles = const [];
-  Profile? current;
+  final PortalRepository Function(String phone) _connect;
+  SessionState _state = SessionState();
+  SessionState get state => _state;
+  void _emit(SessionState state) { _state = state; notifyListeners(); }
 
   void submitPhone(String raw) {
     final p = normalizeGhanaPhone(raw);
     if (p == null) {
-      failure = const ValidationFailure('Enter your mobile number, e.g. 024 412 3456');
+      _emit(state.copyWith(failure: const ValidationFailure('Enter your mobile number, e.g. 024 412 3456')));
     } else {
-      phone = p;
-      failure = null;
-      step = SignInStep.code;
+      _emit(state.copyWith(phone: p, clearFailure: true, step: SignInStep.code));
     }
-    notifyListeners();
   }
 
   Future<void> submitCode(String code) async {
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
-      failure = const ValidationFailure('Enter the 6-digit code from the SMS');
-      notifyListeners();
+      _emit(state.copyWith(failure: const ValidationFailure('Enter the 6-digit code from the SMS')));
       return;
     }
-    busy = true;
-    notifyListeners();
-    final repo = connect(phone);
+    _emit(state.copyWith(busy: true));
+    final repo = _connect(state.phone);
     switch (await repo.profiles()) {
       case Ok(:final value) when value.isEmpty:
-        failure = const ValidationFailure('No patient record uses this number. Ask the front desk to add it.');
+        _emit(state.copyWith(failure: const ValidationFailure('No patient record uses this number. Ask the front desk to add it.')));
       case Ok(:final value):
-        portal = repo;
-        profiles = value;
-        current = value.first;
-        step = SignInStep.signedIn;
-        failure = null;
+        _emit(state.copyWith(portal: repo, profiles: value, current: value.first,
+            step: SignInStep.signedIn, clearFailure: true));
       case Err(failure: final f):
-        failure = f;
+        _emit(state.copyWith(failure: f));
     }
-    busy = false;
-    notifyListeners();
+    _emit(state.copyWith(busy: false));
   }
 
-  void back() {
-    step = SignInStep.phone;
-    failure = null;
-    notifyListeners();
-  }
+  void back() => _emit(state.copyWith(step: SignInStep.phone, clearFailure: true));
 
-  void select(Profile p) {
-    current = p;
-    notifyListeners();
-  }
+  void select(Profile p) => _emit(state.copyWith(current: p));
 
-  void signOut() {
-    step = SignInStep.phone;
-    portal = null;
-    profiles = const [];
-    current = null;
-    notifyListeners();
-  }
+  void signOut() => _emit(state.copyWith(
+      step: SignInStep.phone, clearPortal: true, profiles: [], clearCurrent: true));
 }

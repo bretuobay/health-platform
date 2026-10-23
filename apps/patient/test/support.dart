@@ -7,6 +7,6 @@ Future<SessionViewModel> signedIn({bool child = false}) async {
   final s = SessionViewModel(connect: (_) => DemoPortal());
   s.submitPhone('0244123456');
   await s.submitCode('123456');
-  if (child) s.select(s.profiles[1]);
+  if (child) s.select(s.state.profiles[1]);
   return s;
 }

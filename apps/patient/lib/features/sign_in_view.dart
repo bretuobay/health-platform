@@ -27,7 +27,7 @@ class _SignInViewState extends State<SignInView> {
   Widget build(BuildContext context) {
     final vm = widget.vm;
     final t = Theme.of(context).textTheme;
-    final codeStep = vm.step == SignInStep.code;
+    final codeStep = vm.state.step == SignInStep.code;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -52,7 +52,7 @@ class _SignInViewState extends State<SignInView> {
                       const SizedBox(height: NkwaSpace.xs),
                       Text(
                         codeStep
-                            ? 'We sent a 6-digit code to ${vm.phone}.'
+                            ? 'We sent a 6-digit code to ${vm.state.phone}.'
                             : 'Sign in with the mobile number you gave ${widget.hospital}. Your family members on the same number appear too.',
                         style: t.bodyMedium,
                       ),
@@ -77,7 +77,7 @@ class _SignInViewState extends State<SignInView> {
                           decoration: const InputDecoration(labelText: '6-digit code', counterText: ''),
                           onSubmitted: vm.submitCode,
                         ),
-                      if (vm.failure case final f?) ...[
+                      if (vm.state.failure case final f?) ...[
                         const SizedBox(height: NkwaSpace.sm),
                         Semantics(
                           liveRegion: true,
@@ -95,10 +95,10 @@ class _SignInViewState extends State<SignInView> {
                       ],
                       const SizedBox(height: NkwaSpace.lg),
                       FilledButton(
-                        onPressed: vm.busy
+                        onPressed: vm.state.busy
                             ? null
                             : () => codeStep ? vm.submitCode(_code.text) : vm.submitPhone(_phone.text),
-                        child: vm.busy
+                        child: vm.state.busy
                             ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                             : Text(codeStep ? 'Sign in' : 'Send code'),
                       ),
