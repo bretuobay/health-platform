@@ -4,16 +4,28 @@ import 'package:flutter/foundation.dart';
 import 'package:nkwa_core/nkwa_core.dart';
 
 final class BedBoardState {
-  BedBoardState({this.board, this.wardFilter, this.failure});
+  BedBoardState({
+    this.board,
+    this.wardFilter,
+    this.failure,
+  });
 
   final BedBoard? board;
   final String? wardFilter;
   final Failure? failure;
 
-  BedBoardState copyWith({BedBoard? board, String? wardFilter, Failure? failure, bool clearBoard = false, bool clearWardFilter = false, bool clearFailure = false}) => BedBoardState(
+  BedBoardState copyWith({
+    BedBoard? board,
+    String? wardFilter,
+    Failure? failure,
+    bool clearBoard = false,
+    bool clearWardFilter = false,
+    bool clearFailure = false,
+  }) => BedBoardState(
     board: clearBoard ? null : board ?? this.board,
     wardFilter: clearWardFilter ? null : wardFilter ?? this.wardFilter,
-    failure: clearFailure ? null : failure ?? this.failure);
+    failure: clearFailure ? null : failure ?? this.failure,
+  );
 }
 
 /// Live bed board (SSE): every admission, transfer, discharge and cleaning
