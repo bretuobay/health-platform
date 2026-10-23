@@ -93,8 +93,8 @@ func (s pgStore) ConsultStats(ctx context.Context, sp ServicePoint, day time.Tim
 	var secs float64
 	var clinicians int
 	err = s.tx.QueryRow(ctx, `select
-		coalesce(extract(epoch from percentile_cont(0.5) within group (order by finished_at - consult_started_at))
-			filter (where status = 'done'), 0),
+		coalesce(extract(epoch from percentile_cont(0.5) within group (order by finished_at - consult_started_at)
+			filter (where status = 'done')), 0),
 		count(distinct room) filter (where status = 'in_consult')
 		from queue_tokens where facility_id = $1 and service_point = $2 and issued_at >= $3`,
 		p.FacilityID, sp, day).Scan(&secs, &clinicians)

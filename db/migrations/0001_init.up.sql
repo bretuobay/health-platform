@@ -1,6 +1,8 @@
 -- Nkwa Health: core tenancy, staff, MPI, queue, audit.
 -- Every tenant table has RLS keyed on current_setting('app.tenant_id').
--- The API connects as role nkwa_app (no BYPASSRLS).
+-- Migrations run as the table owner (not subject to RLS). Every API transaction
+-- does SET LOCAL ROLE nkwa_app, which RLS always applies to. resolve_staff()
+-- is SECURITY DEFINER (runs as owner) so login can look up staff pre-tenant.
 
 create extension if not exists pg_trgm;
 create extension if not exists pgcrypto;
@@ -133,7 +135,6 @@ begin
                            'queue_counters','queue_tokens','audit_events']
   loop
     execute format('alter table %I enable row level security', t);
-    execute format('alter table %I force row level security', t);
     execute format($p$create policy tenant_isolation on %I
       using (tenant_id = current_setting('app.tenant_id', true)::uuid)
       with check (tenant_id = current_setting('app.tenant_id', true)::uuid)$p$, t);
@@ -149,3 +150,4 @@ grant select, insert, update on all tables in schema public to nkwa_app;
 revoke update, delete on audit_events from nkwa_app;
 grant usage on all sequences in schema public to nkwa_app;
 grant execute on function resolve_staff(text) to nkwa_app;
+grant nkwa_app to current_user; -- lets the API's login role SET ROLE nkwa_app

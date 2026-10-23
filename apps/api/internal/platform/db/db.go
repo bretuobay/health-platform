@@ -30,6 +30,10 @@ func (p *Pool) InTx(ctx context.Context, fn func(pgx.Tx) error) error {
 		return err
 	}
 	return pgx.BeginFunc(ctx, p.Pool, func(tx pgx.Tx) error {
+		// Drop to the RLS-bound role for this transaction only, then scope it to the tenant.
+		if _, err := tx.Exec(ctx, "set local role nkwa_app"); err != nil {
+			return fmt.Errorf("db: set role: %w", err)
+		}
 		if _, err := tx.Exec(ctx, "select set_config('app.tenant_id', $1, true)", string(pr.TenantID)); err != nil {
 			return fmt.Errorf("db: set tenant: %w", err)
 		}

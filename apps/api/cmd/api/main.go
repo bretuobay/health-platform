@@ -48,8 +48,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// LISTEN needs a session-level connection; poolers (Neon -pooler, PgBouncer) drop it.
+	listenPool, err := db.Open(ctx, env("DATABASE_LISTEN_URL", os.Getenv("DATABASE_URL")))
+	if err != nil {
+		return err
+	}
+	defer listenPool.Close()
 	listener := db.NewListener()
-	go listener.Run(ctx, pool, "queue_board")
+	go listener.Run(ctx, listenPool, "queue_board")
 
 	patients := patient.NewService(patient.PostgresUoW{Pool: pool}, time.Now)
 	queues := queue.NewService(queue.PostgresUoW{Pool: pool}, time.Now, accra)

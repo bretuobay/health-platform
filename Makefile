@@ -1,0 +1,31 @@
+# Nkwa Health dev tasks. Reads DATABASE_URL / DATABASE_LISTEN_URL from .env (gitignored).
+SHELL := /bin/bash
+export PATH := $(HOME)/sdk/go/bin:$(HOME)/sdk/flutter/bin:$(HOME)/sdk/shim:$(PATH)
+ENV := set -a; [ -f .env ] && . ./.env; set +a;
+
+.PHONY: help db-migrate db-seed db-reset-check api web web-demo test
+
+help: ## List tasks
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
+
+db-migrate: ## Apply migrations (direct connection)
+	@$(ENV) for f in db/migrations/*.up.sql; do echo "→ $$f"; psql "$$DATABASE_LISTEN_URL" -v ON_ERROR_STOP=1 -q -f $$f; done
+
+db-seed: ## Load dev tenants, facilities and staff
+	@$(ENV) psql "$$DATABASE_LISTEN_URL" -v ON_ERROR_STOP=1 -q -f db/seed.sql && echo "seeded"
+
+api: ## Run the Go API on :8081 (AUTH_MODE=dev)
+	@$(ENV) cd apps/api && go run ./cmd/api
+
+web: ## Run the clinic app on :8080 against the local API
+	cd apps/clinic && flutter run -d web-server --web-port 8080 --web-hostname 0.0.0.0 \
+	  --dart-define=API_URL=http://localhost:8081/ --dart-define=DEV_TOKEN=dev:$${AS:-front-desk-1}
+
+web-demo: ## Run the clinic app on :8080 with in-memory demo data
+	cd apps/clinic && flutter run -d web-server --web-port 8080 --web-hostname 0.0.0.0
+
+test: ## All tests + analysis
+	cd apps/api && go vet ./... && go test ./...
+	flutter analyze
+	cd packages/nkwa_core && dart test
+	cd apps/clinic && flutter test

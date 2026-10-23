@@ -16,11 +16,17 @@ Read first: [`docs/architecture.md`](docs/architecture.md): scope, bounded conte
 ## Run
 
 ```sh
-cd apps/clinic && flutter run -d chrome            # demo data, no backend
-psql "$DATABASE_URL" -f db/migrations/0001_init.up.sql
-cd apps/api && AUTH_MODE=dev DATABASE_URL=... go run ./cmd/api
-flutter run -d chrome --dart-define=API_URL=http://localhost:8080/ --dart-define=DEV_TOKEN=dev:<idp_subject>
+make web-demo                 # Flutter app with demo data, no backend → http://localhost:8080
+
+# Real stack (Neon dev DB; connection strings live in the gitignored .env)
+make db-migrate db-seed       # first time only
+make api                      # terminal 1: Go API on :8081
+make web                      # terminal 2: app on :8080, signed in as front desk
+AS=doctor-1 make web          # …or as the doctor (staff: front-desk-1, doctor-1, nurse-1, admin-1)
+make test
 ```
+
+`.env` needs `DATABASE_URL` (pooled), `DATABASE_LISTEN_URL` (direct, for LISTEN/NOTIFY), `AUTH_MODE=dev`, `PORT=8081`.
 
 ## Next
 

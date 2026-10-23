@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -159,6 +160,7 @@ func writeErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrNotFound):
 		httpx.Error(w, http.StatusNotFound, err.Error())
 	default:
+		slog.Error("unhandled error", "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "internal error")
 	}
 }
