@@ -16,18 +16,11 @@ class ConsultView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<ConsultViewModel>(
-        create: (c) => ConsultViewModel(encounterId, AppScope.of(c).encounters, AppScope.of(c).patients, ipd: AppScope.of(c).ipd),
+        create: (c) => ConsultViewModel(encounterId, AppScope.of(c).encounters, AppScope.of(c).patients, ipd: AppScope.of(c).ipd)..load(),
         builder: (context, vm) {
-          if (vm.takeToast() case final t?) {
-            WidgetsBinding.instance.addPostFrameCallback(
-                (_) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t))));
-          }
-          if (vm.takeAlertPrompt() case final p?) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => _showAlertDialog(context, vm, p));
-          }
-          final s = vm.summary;
+          final s = vm.state.summary;
           if (s == null) {
-            return switch (vm.failure) {
+            return switch (vm.state.failure) {
               null => const Center(child: CircularProgressIndicator()),
               BreakGlassRequired(:final patientId) => Padding(
                   padding: const EdgeInsets.all(NkwaSpace.lg),
@@ -44,7 +37,7 @@ class ConsultView extends StatelessWidget {
           return ListView(padding: const EdgeInsets.all(NkwaSpace.lg), children: [
             _PatientBanner(vm),
             const SizedBox(height: NkwaSpace.md),
-            if (vm.failure case final f?) ...[
+            if (vm.state.failure case final f?) ...[
               Text(f.message, style: TextStyle(color: context.ui.danger)),
               const SizedBox(height: NkwaSpace.md),
             ],
@@ -61,44 +54,56 @@ class ConsultView extends StatelessWidget {
         },
       );
 
-  Future<void> _showAlertDialog(BuildContext context, ConsultViewModel vm, PendingAlert p) async {
-    final reason = TextEditingController();
-    final allergy = p.kind == AlertKind.allergy;
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (c) => AlertDialog(
-        icon: Icon(Icons.warning_amber_rounded, color: allergy ? c.ui.danger : c.ui.warning, size: 32),
-        title: Text(allergy ? 'Allergy alert' : 'Drug interaction'),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(p.message),
-            for (final d in p.details)
-              Padding(padding: const EdgeInsets.only(top: NkwaSpace.sm), child: Text('• $d')),
-            const SizedBox(height: NkwaSpace.md),
-            TextField(
-              controller: reason,
-              maxLines: 2,
-              decoration: InputDecoration(
-                  labelText: allergy ? 'Reason to override (recorded and audited)' : 'Clinical justification (recorded and audited)'),
-            ),
-          ]),
-        ),
-        actions: [
-          FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel order')),
-          TextButton(
-            onPressed: () => reason.text.trim().isEmpty ? null : Navigator.pop(c, true),
-            child: Text(allergy ? 'Override and prescribe' : 'Prescribe anyway', style: TextStyle(color: c.ui.danger)),
+}
+
+Future<ConsultOutcome> _handleOutcome(BuildContext context, ConsultViewModel vm, Future<ConsultOutcome> action) async {
+  final outcome = await action;
+  if (!context.mounted) return outcome;
+  if (outcome.message != null) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(outcome.message!)));
+  }
+  if (outcome.alert != null) await _showAlertDialog(context, vm, outcome.alert!);
+  return outcome;
+}
+
+Future<void> _showAlertDialog(BuildContext context, ConsultViewModel vm, PendingAlert p) async {
+  final reason = TextEditingController();
+  final allergy = p.kind == AlertKind.allergy;
+  final ok = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => AlertDialog(
+      icon: Icon(Icons.warning_amber_rounded, color: allergy ? c.ui.danger : c.ui.warning, size: 32),
+      title: Text(allergy ? 'Allergy alert' : 'Drug interaction'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(p.message),
+          for (final d in p.details)
+            Padding(padding: const EdgeInsets.only(top: NkwaSpace.sm), child: Text('• $d')),
+          const SizedBox(height: NkwaSpace.md),
+          TextField(
+            controller: reason,
+            maxLines: 2,
+            decoration: InputDecoration(
+                labelText: allergy ? 'Reason to override (recorded and audited)' : 'Clinical justification (recorded and audited)'),
           ),
-        ],
+        ]),
       ),
-    );
-    if (ok == true) {
-      await vm.overrideAlert(reason.text);
-    } else {
-      vm.cancelAlert();
-    }
+      actions: [
+        FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel order')),
+        TextButton(
+          onPressed: () => reason.text.trim().isEmpty ? null : Navigator.pop(c, true),
+          child: Text(allergy ? 'Override and prescribe' : 'Prescribe anyway', style: TextStyle(color: c.ui.danger)),
+        ),
+      ],
+    ),
+  );
+  if (!context.mounted) return;
+  if (ok == true) {
+    await _handleOutcome(context, vm, vm.overrideAlert(reason.text));
+  } else {
+    await _handleOutcome(context, vm, Future.value(vm.cancelAlert()));
   }
 }
 
@@ -109,7 +114,7 @@ class _FinishBar extends StatelessWidget {
   Future<void> _admit(BuildContext context) async {
     final beds = await vm.freeBeds();
     if (!context.mounted) return;
-    final reason = TextEditingController(text: vm.summary!.diagnoses.firstOrNull?.title ?? '');
+    final reason = TextEditingController(text: vm.state.summary!.diagnoses.firstOrNull?.title ?? '');
     String? bedId;
     final ok = await showDialog<bool>(
       context: context,
@@ -149,13 +154,16 @@ class _FinishBar extends StatelessWidget {
     );
     if (ok == true && bedId != null) {
       final admissionId = await vm.admit(bedId!, reason.text.trim());
-      if (admissionId != null && context.mounted) context.go('/ward/$admissionId');
+      if (admissionId != null && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Admitted')));
+        context.go('/ward/$admissionId');
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final open = vm.summary!.encounter.isOpen;
+    final open = vm.state.summary!.encounter.isOpen;
     final profile = AppScope.of(context).profile;
     if (vm.inpatient) {
       // Inpatient records close at discharge, from the bedside chart.
@@ -184,12 +192,12 @@ class _FinishBar extends StatelessWidget {
           style: Theme.of(context).textTheme.bodySmall),
       if (profile.can('ipd:admit'))
         OutlinedButton.icon(
-          onPressed: vm.saving ? null : () => _admit(context),
+          onPressed: vm.state.saving ? null : () => _admit(context),
           icon: const Icon(Icons.local_hotel_outlined),
           label: const Text('Admit patient'),
         ),
       FilledButton.icon(
-        onPressed: vm.canFinish && !vm.saving ? vm.finish : null,
+        onPressed: vm.canFinish && !vm.state.saving ? () => _handleOutcome(context, vm, vm.finish()) : null,
         icon: const Icon(Icons.task_alt),
         label: const Text('Finish consultation'),
       ),
@@ -203,8 +211,8 @@ class _PatientBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = vm.summary!;
-    final p = vm.patient;
+    final s = vm.state.summary!;
+    final p = vm.state.patient;
     final t = Theme.of(context).textTheme;
     final ui = context.ui;
     return Card(
@@ -302,9 +310,10 @@ class _VitalsCardState extends State<_VitalsCard> {
   double? _d(String k) => double.tryParse(_c[k]!.text.trim());
 
   Future<void> _save() async {
-    final ok = await widget.vm.saveVitals(Vitals(systolic: _i('sys'), diastolic: _i('dia'), pulse: _i('pulse'),
-        tempC: _d('temp'), spo2: _i('spo2'), respRate: _i('rr'), weightKg: _d('wt')));
-    if (ok) {
+    final outcome = await _handleOutcome(context, widget.vm, widget.vm.saveVitals(Vitals(systolic: _i('sys'), diastolic: _i('dia'), pulse: _i('pulse'),
+        tempC: _d('temp'), spo2: _i('spo2'), respRate: _i('rr'), weightKg: _d('wt'))));
+    if (!mounted) return;
+    if (outcome.ok) {
       for (final c in _c.values) {
         c.clear();
       }
@@ -322,7 +331,7 @@ class _VitalsCardState extends State<_VitalsCard> {
 
   @override
   Widget build(BuildContext context) {
-    final latest = widget.vm.summary!.latestVitals;
+    final latest = widget.vm.state.summary!.latestVitals;
     final t = Theme.of(context).textTheme;
     return _Section(
       title: 'Vitals',
@@ -364,7 +373,7 @@ class _VitalsCardState extends State<_VitalsCard> {
         const SizedBox(height: NkwaSpace.md),
         Align(
           alignment: Alignment.centerRight,
-          child: FilledButton(onPressed: widget.vm.saving ? null : _save, child: const Text('Save vitals')),
+          child: FilledButton(onPressed: widget.vm.state.saving ? null : _save, child: const Text('Save vitals')),
         ),
       ]),
     );
@@ -408,7 +417,7 @@ class _DiagnosesCardState extends State<_DiagnosesCard> {
   @override
   Widget build(BuildContext context) {
     final vm = widget.vm;
-    final ds = vm.summary!.diagnoses;
+    final ds = vm.state.summary!.diagnoses;
     return _Section(
       title: 'Diagnosis (ICD-10)',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -429,7 +438,7 @@ class _DiagnosesCardState extends State<_DiagnosesCard> {
           onChanged: vm.onIcdQuery,
           decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search e.g. malaria, I10, typhoid'),
         ),
-        for (final d in vm.icdResults)
+        for (final d in vm.state.icdResults)
           ListTile(
             dense: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: NkwaSpace.sm),
@@ -472,7 +481,10 @@ class _NoteCardState extends State<_NoteCard> {
   }
 
   Future<void> _save() async {
-    if (await widget.vm.saveNote({for (final e in _c.entries) e.key: e.value.text.trim()})) {
+    final outcome = await _handleOutcome(context, widget.vm,
+        widget.vm.saveNote({for (final e in _c.entries) e.key: e.value.text.trim()}));
+    if (!mounted) return;
+    if (outcome.ok) {
       for (final c in _c.values) {
         c.clear();
       }
@@ -481,7 +493,7 @@ class _NoteCardState extends State<_NoteCard> {
 
   @override
   Widget build(BuildContext context) {
-    final notes = widget.vm.summary!.notes;
+    final notes = widget.vm.state.summary!.notes;
     final t = Theme.of(context).textTheme;
     return _Section(
       title: 'Clinical note (SOAP)',
@@ -519,7 +531,7 @@ class _NoteCardState extends State<_NoteCard> {
         ],
         Align(
           alignment: Alignment.centerRight,
-          child: FilledButton(onPressed: widget.vm.saving ? null : _save, child: const Text('Save note')),
+          child: FilledButton(onPressed: widget.vm.state.saving ? null : _save, child: const Text('Save note')),
         ),
       ]),
     );
@@ -578,18 +590,18 @@ class _OrdersCard extends StatelessWidget {
         ),
       ),
     );
-    if (ok == true) {
-      await vm.order(item,
+    if (ok == true && context.mounted) {
+      await _handleOutcome(context, vm, vm.order(item,
           quantity: int.tryParse(qty.text) ?? 1,
           instructions: sig.text.trim().isEmpty ? null : sig.text.trim(),
           frequency: inpatient ? freq : null,
-          durationDays: inpatient && freq != 'stat' && freq != 'prn' ? int.tryParse(days.text) : null);
+          durationDays: inpatient && freq != 'stat' && freq != 'prn' ? int.tryParse(days.text) : null));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final orders = vm.summary!.orders;
+    final orders = vm.state.summary!.orders;
     final t = Theme.of(context).textTheme;
     return _Section(
       title: 'Orders & prescriptions',
@@ -638,17 +650,17 @@ class _OrdersCard extends StatelessWidget {
             ButtonSegment(value: OrderKind.imaging, label: Text('Imaging'), icon: Icon(Icons.image_outlined)),
             ButtonSegment(value: OrderKind.drug, label: Text('Drugs'), icon: Icon(Icons.medication_outlined)),
           ],
-          selected: {vm.orderKind},
+          selected: {vm.state.orderKind},
           onSelectionChanged: (s) => vm.setOrderKind(s.first),
         ),
         const SizedBox(height: NkwaSpace.s3),
         TextField(
-          key: ValueKey(vm.orderKind),
+          key: ValueKey(vm.state.orderKind),
           onChanged: vm.onCatalogQuery,
           decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search catalogue'),
         ),
         const SizedBox(height: NkwaSpace.sm),
-        for (final item in vm.catalogResults)
+        for (final item in vm.state.catalogResults)
           ListTile(
             dense: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: NkwaSpace.sm),
@@ -656,9 +668,9 @@ class _OrdersCard extends StatelessWidget {
             title: Text(item.name),
             subtitle: Text(item.code),
             trailing: OutlinedButton(
-              onPressed: vm.saving
+              onPressed: vm.state.saving
                   ? null
-                  : () => item.kind == OrderKind.drug ? _orderDrug(context, item) : vm.order(item),
+                  : () => item.kind == OrderKind.drug ? _orderDrug(context, item) : _handleOutcome(context, vm, vm.order(item)),
               child: Text(item.kind == OrderKind.drug ? 'Prescribe' : 'Order'),
             ),
           ),

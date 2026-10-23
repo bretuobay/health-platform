@@ -44,7 +44,7 @@ void main() {
     await consult.load();
     expect(consult.inpatient, isTrue);
     await consult.order(al, quantity: 24); // no frequency
-    expect(consult.failure?.message, contains('frequency'));
+    expect(consult.state.failure?.message, contains('frequency'));
     await consult.order(al, quantity: 24, frequency: 'tds', durationDays: 3, instructions: '4 tabs');
 
     final chart = ChartViewModel(admissionId, w.ops);

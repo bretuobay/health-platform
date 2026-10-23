@@ -17,24 +17,24 @@ void main() {
     final enc = (await clinic.open(patientId: '1', tokenId: 't9') as Ok<Encounter>).value;
     final vm = ConsultViewModel(enc.id, clinic, patients);
     await vm.load();
-    expect(vm.summary!.allergies, ['amoxicillin']);
+    expect(vm.state.summary!.allergies, ['amoxicillin']);
 
-    expect(await vm.saveVitals(const Vitals(systolic: 185, diastolic: 110, tempC: 38.6)), isTrue);
-    expect(vm.lastFlags.map((f) => f.level), [FlagLevel.critical, FlagLevel.warning]);
+    expect((await vm.saveVitals(const Vitals(systolic: 185, diastolic: 110, tempC: 38.6))).ok, isTrue);
+    expect(vm.state.lastFlags.map((f) => f.level), [FlagLevel.critical, FlagLevel.warning]);
 
     final items = (await clinic.catalog() as Ok<List<CatalogItem>>).value;
     CatalogItem byCode(String c) => items.firstWhere((i) => i.code == c);
     await vm.order(byCode('LAB-WIDAL'));
     await vm.order(byCode('DRG-AMX'), quantity: 15);
-    expect(vm.pendingAlert?.kind, AlertKind.allergy);
-    expect(vm.pendingAlert?.item.code, 'DRG-AMX');
+    expect(vm.state.pendingAlert?.kind, AlertKind.allergy);
+    expect(vm.state.pendingAlert?.item.code, 'DRG-AMX');
     vm.cancelAlert();
 
     expect(vm.canFinish, isFalse, reason: 'no diagnosis yet');
     await vm.addDiagnosis(const Diagnosis('A01.0', 'Typhoid fever'));
     expect(vm.canFinish, isTrue);
-    expect(await vm.finish(), isTrue);
-    expect(vm.summary!.encounter.isOpen, isFalse);
+    expect((await vm.finish()).ok, isTrue);
+    expect(vm.state.summary!.encounter.isOpen, isFalse);
 
     final bill = (await clinic.bill(enc.id) as Ok<Bill>).value;
     expect(bill.charges.map((c) => c.description), ['GP consultation', 'Widal test']);
