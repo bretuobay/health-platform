@@ -4,6 +4,7 @@ Hospital management for Ghanaian hospitals (50–500 beds). A Baobab product.
 Go modular monolith + Flutter (desktop / tablet / mobile / web) + Postgres (Neon) on GCP.
 
 Read first: [`docs/architecture.md`](docs/architecture.md): scope, bounded contexts, critique.
+Local logins (staff + patient app + API tokens): [`docs/dev-logins.md`](docs/dev-logins.md).
 
 | Path | What |
 |---|---|
