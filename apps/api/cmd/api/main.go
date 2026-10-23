@@ -82,17 +82,18 @@ func run() error {
 	outboxWake := db.NewListener()
 	go outboxWake.Run(ctx, listenPool, "nkwa_outbox")
 	wake, _ := outboxWake.Subscribe("")
-	relay := &outbox.Relay{Pool: pool, Wake: wake, Interval: 5 * time.Second,
-		Handlers: map[string]outbox.Handler{
-			encounter.EventOrderPlaced:    outbox.Fanout(billing.HandleOrderPlaced, inpatient.HandleOrderPlaced),
-			ipd.EventBedNight:             billing.HandleBedNight,
-			encounter.EventClosed:         outbox.Fanout(queue.HandleEncounterClosed, claims.HandleEncounterClosed),
-			lab.EventCritical:             notifier.CriticalResult,
-			lab.EventVerified:             notifier.ResultsVerified,
-			queue.EventTokenIssued:        notifier.TokenIssued,
-			queue.EventTokenCalled:        notifier.TokenCalled,
-			billing.EventPaymentSucceeded: notifier.PaymentSucceeded,
-		}}
+	relay := &outbox.Relay{Pool: pool, Wake: wake, Interval: 5 * time.Second, Consumers: []outbox.Consumer{
+		outbox.On(encounter.EventOrderPlaced, "billing.charge", billing.HandleOrderPlaced),
+		outbox.On(encounter.EventOrderPlaced, "ipd.mar", inpatient.HandleOrderPlaced),
+		outbox.On(ipd.EventBedNight, "billing.bed_night", billing.HandleBedNight),
+		outbox.On(encounter.EventClosed, "queue.token_done", queue.HandleEncounterClosed),
+		outbox.On(encounter.EventClosed, "claims.open", claims.HandleEncounterClosed),
+		outbox.On(queue.EventTokenIssued, "notify.token_issued", notifier.TokenIssued),
+		outbox.On(queue.EventTokenCalled, "notify.token_called", notifier.TokenCalled),
+		outbox.On(billing.EventPaymentSucceeded, "notify.receipt", notifier.PaymentSucceeded),
+		outbox.On(lab.EventCritical, "notify.critical_result", notifier.CriticalResult),
+		outbox.On(lab.EventVerified, "notify.results_ready", notifier.ResultsVerified),
+	}}
 	go relay.Run(ctx)
 
 	r := chi.NewRouter()

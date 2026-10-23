@@ -32,7 +32,8 @@ func TestOrderToChargeToPayment(t *testing.T) {
 	pats := patient.NewService(patient.PostgresUoW{Pool: pool}, now)
 	encs := encounter.NewService(encounter.PostgresUoW{Pool: pool}, now)
 	bills := &billing.Service{Pool: pool, Provider: billing.Sandbox{}}
-	relay := &outbox.Relay{Pool: pool, Handlers: map[string]outbox.Handler{encounter.EventOrderPlaced: billing.HandleOrderPlaced}}
+	relay := &outbox.Relay{Pool: pool, Consumers: []outbox.Consumer{
+		outbox.On(encounter.EventOrderPlaced, "billing.charge", billing.HandleOrderPlaced)}}
 
 	n := rand.IntN(9_000_000) + 1_000_000
 	p, err := pats.Register(ctx, patient.Registration{GivenName: name(), FamilyName: name(), Sex: patient.SexMale,

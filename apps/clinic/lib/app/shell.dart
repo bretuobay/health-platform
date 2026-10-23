@@ -16,6 +16,8 @@ class Destination {
 const destinations = [
   Destination('/front-desk', 'Front desk', Icons.badge_outlined, 'patient:write'),
   Destination('/worklist', 'Consult', Icons.medical_services_outlined, 'encounter:write'),
+  Destination('/ward', 'Ward round', Icons.bed_outlined, 'ipd:ward'),
+  Destination('/beds', 'Bed board', Icons.grid_view_outlined, 'ipd:beds'),
   Destination('/lab', 'Laboratory', Icons.biotech_outlined, 'lab:work'),
   Destination('/pharmacy', 'Pharmacy', Icons.medication_outlined, 'pharmacy:dispense'),
   Destination('/billing', 'Billing', Icons.receipt_long_outlined, 'billing:manage'),
@@ -108,7 +110,7 @@ class _Nav extends StatelessWidget {
           SidebarItem(
             icon: d.icon,
             label: d.label,
-            selected: location.startsWith(d.path) || (d.path == '/worklist' && location.startsWith('/consult')),
+            selected: location == d.path || location.startsWith('${d.path}/') || (d.path == '/worklist' && location.startsWith('/consult')),
             onTap: () {
               if (inDrawer) Navigator.of(context).pop();
               context.go(d.path);

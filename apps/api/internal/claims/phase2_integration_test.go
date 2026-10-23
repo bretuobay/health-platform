@@ -47,9 +47,10 @@ func TestPhase2Flow(t *testing.T) {
 	labs := &lab.Service{Pool: pool, Now: now}
 	pharm := &pharmacy.Service{Pool: pool, Now: now}
 	cs := &claims.Service{Pool: pool}
-	relay := &outbox.Relay{Pool: pool, Handlers: map[string]outbox.Handler{
-		encounter.EventOrderPlaced: billing.HandleOrderPlaced,
-		encounter.EventClosed:      outbox.Fanout(queue.HandleEncounterClosed, claims.HandleEncounterClosed),
+	relay := &outbox.Relay{Pool: pool, Consumers: []outbox.Consumer{
+		outbox.On(encounter.EventOrderPlaced, "billing.charge", billing.HandleOrderPlaced),
+		outbox.On(encounter.EventClosed, "queue.token_done", queue.HandleEncounterClosed),
+		outbox.On(encounter.EventClosed, "claims.open", claims.HandleEncounterClosed),
 	}}
 
 	n := rand.IntN(9_000_000) + 1_000_000

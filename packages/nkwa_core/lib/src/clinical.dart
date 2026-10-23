@@ -81,8 +81,10 @@ class ResultValue {
 @immutable
 class ClinicalOrder {
   const ClinicalOrder(this.id, this.item, this.quantity, this.status,
-      {this.instructions, this.overrideReason, this.results = const []});
+      {this.instructions, this.overrideReason, this.results = const [], this.frequency, this.durationDays});
   final String id, status;
+  final String? frequency;
+  final int? durationDays;
   final CatalogItem item;
   final int quantity;
   final String? instructions, overrideReason;
@@ -91,7 +93,8 @@ class ClinicalOrder {
   factory ClinicalOrder.fromJson(Map<String, dynamic> j) => ClinicalOrder(j['id'] as String,
       CatalogItem.fromJson(j['item'] as Map<String, dynamic>), j['quantity'] as int, j['status'] as String,
       instructions: j['instructions'] as String?, overrideReason: j['overrideReason'] as String?,
-      results: [for (final r in (j['results'] as List?) ?? const []) ResultValue.fromJson(r as Map<String, dynamic>)]);
+      results: [for (final r in (j['results'] as List?) ?? const []) ResultValue.fromJson(r as Map<String, dynamic>)],
+      frequency: j['frequency'] as String?, durationDays: j['durationDays'] as int?);
 }
 
 @immutable
@@ -117,17 +120,18 @@ class ClinicalNote {
 
 @immutable
 class Encounter {
-  const Encounter(this.id, this.patientId, this.payer, this.status, this.openedAt, {this.tokenId});
-  final String id, patientId, status;
+  const Encounter(this.id, this.patientId, this.payer, this.status, this.openedAt, {this.tokenId, this.kind = 'opd'});
+  final String id, patientId, status, kind;
   final String? tokenId;
   final Payer payer;
   final DateTime openedAt;
 
   bool get isOpen => status == 'open';
+  bool get inpatient => kind == 'ipd';
 
   factory Encounter.fromJson(Map<String, dynamic> j) => Encounter(j['id'] as String, j['patientId'] as String,
       Payer.values.byName(j['payer'] as String), j['status'] as String, DateTime.parse(j['openedAt'] as String),
-      tokenId: j['tokenId'] as String?);
+      tokenId: j['tokenId'] as String?, kind: (j['kind'] as String?) ?? 'opd');
 }
 
 @immutable

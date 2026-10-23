@@ -15,17 +15,53 @@ typedef PendingAlert = ({
   String message,
   List<String> details,
   String? allergyOverride, // kept when an allergy was already overridden and an interaction follows
+  String? frequency,
+  int? durationDays,
 });
 
 /// One OPD consultation: vitals, SOAP note, diagnoses, orders.
 class ConsultViewModel extends ChangeNotifier {
-  ConsultViewModel(this.encounterId, this._encounters, this._patients) {
+  ConsultViewModel(this.encounterId, this._encounters, this._patients, {IpdRepository? ipd}) : _ipd = ipd {
     load();
   }
 
   final String encounterId;
   final EncounterRepository _encounters;
   final PatientRepository _patients;
+  final IpdRepository? _ipd;
+
+  bool get inpatient => summary?.encounter.inpatient ?? false;
+
+  /// Available beds, for the admit dialog.
+  Future<List<(WardView, BedView)>> freeBeds() async => switch (await _ipd?.board()) {
+        Ok(:final value) => [
+            for (final w in value.wards)
+              for (final b in w.beds.where((b) => b.status == BedStatus.available)) (w, b),
+          ],
+        _ => const [],
+      };
+
+  /// Admits from this OPD visit. Returns the admission id to open the bedside chart.
+  Future<String?> admit(String bedId, String reason) async {
+    final ipd = _ipd;
+    final s = summary;
+    if (ipd == null || s == null) return null;
+    saving = true;
+    notifyListeners();
+    final r = await ipd.admit(patientId: s.encounter.patientId, bedId: bedId, reason: reason, sourceEncounterId: encounterId);
+    saving = false;
+    switch (r) {
+      case Ok(value: (final admissionId, _)):
+        if (s.diagnoses.isNotEmpty) await _encounters.close(encounterId); // the OPD visit ends here
+        toast = 'Admitted';
+        notifyListeners();
+        return admissionId;
+      case Err(failure: final f):
+        failure = f;
+        notifyListeners();
+        return null;
+    }
+  }
   Timer? _icdDebounce, _catalogDebounce;
 
   EncounterSummary? summary;
@@ -147,11 +183,13 @@ class ConsultViewModel extends ChangeNotifier {
   }
 
   Future<void> order(CatalogItem item,
-      {int quantity = 1, String? instructions, String? overrideReason, String? interactionOverride}) async {
+      {int quantity = 1, String? instructions, String? overrideReason, String? interactionOverride,
+      String? frequency, int? durationDays}) async {
     saving = true;
     notifyListeners();
     final r = await _encounters.placeOrder(encounterId, item.id, quantity: quantity, instructions: instructions,
-        overrideReason: overrideReason, interactionOverride: interactionOverride);
+        overrideReason: overrideReason, interactionOverride: interactionOverride,
+        frequency: frequency, durationDays: durationDays);
     saving = false;
     switch (r) {
       case Ok(value: OrderPlaced()):
@@ -161,12 +199,12 @@ class ConsultViewModel extends ChangeNotifier {
         return;
       case Ok(value: AllergyBlocked(:final message)):
         _block((kind: AlertKind.allergy, item: item, quantity: quantity, instructions: instructions,
-            message: message, details: const [], allergyOverride: null));
+            message: message, details: const [], allergyOverride: null, frequency: frequency, durationDays: durationDays));
       case Ok(value: InteractionBlocked(:final interactions)):
         _block((kind: AlertKind.interaction, item: item, quantity: quantity, instructions: instructions,
             message: '${item.name} interacts with ${interactions.length} drug(s) already prescribed',
             details: [for (final i in interactions) '${i.withDrug} (${i.severity}): ${i.note}'],
-            allergyOverride: overrideReason));
+            allergyOverride: overrideReason, frequency: frequency, durationDays: durationDays));
       case Err(failure: final f):
         failure = f;
     }
@@ -185,7 +223,9 @@ class ConsultViewModel extends ChangeNotifier {
         quantity: p.quantity,
         instructions: p.instructions,
         overrideReason: p.kind == AlertKind.allergy ? reason : p.allergyOverride,
-        interactionOverride: p.kind == AlertKind.interaction ? reason : null);
+        interactionOverride: p.kind == AlertKind.interaction ? reason : null,
+        frequency: p.frequency,
+        durationDays: p.durationDays);
   }
 
   void cancelAlert() {

@@ -16,7 +16,7 @@ class ConsultView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ViewModelBuilder<ConsultViewModel>(
-        create: (c) => ConsultViewModel(encounterId, AppScope.of(c).encounters, AppScope.of(c).patients),
+        create: (c) => ConsultViewModel(encounterId, AppScope.of(c).encounters, AppScope.of(c).patients, ipd: AppScope.of(c).ipd),
         builder: (context, vm) {
           if (vm.takeToast() case final t?) {
             WidgetsBinding.instance.addPostFrameCallback(
@@ -102,9 +102,65 @@ class _FinishBar extends StatelessWidget {
   const _FinishBar(this.vm);
   final ConsultViewModel vm;
 
+  Future<void> _admit(BuildContext context) async {
+    final beds = await vm.freeBeds();
+    if (!context.mounted) return;
+    final reason = TextEditingController(text: vm.summary!.diagnoses.firstOrNull?.title ?? '');
+    String? bedId;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Admit patient'),
+          content: SizedBox(
+            width: 460,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: reason, decoration: const InputDecoration(labelText: 'Reason for admission')),
+              const SizedBox(height: NkwaSpace.md),
+              if (beds.isEmpty)
+                Text('No beds available. Check the bed board for beds being cleaned.', style: TextStyle(color: c.ui.danger))
+              else
+                DropdownButtonFormField<String>(
+                  decoration: const InputDecoration(labelText: 'Bed'),
+                  items: [
+                    for (final (w, b) in beds)
+                      DropdownMenuItem(value: b.id, child: Text('${w.name} · ${b.label} (${w.bedClass.replaceAll('_', ' ')})')),
+                  ],
+                  onChanged: (v) => set(() => bedId = v),
+                ),
+              const SizedBox(height: NkwaSpace.sm),
+              Text('A deposit can be taken at billing. The ward is notified on the live bed board.',
+                  style: Theme.of(c).textTheme.bodySmall),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () => bedId == null || reason.text.trim().isEmpty ? null : Navigator.pop(c, true),
+              child: const Text('Admit'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && bedId != null) {
+      final admissionId = await vm.admit(bedId!, reason.text.trim());
+      if (admissionId != null && context.mounted) context.go('/ward/$admissionId');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final open = vm.summary!.encounter.isOpen;
+    final profile = AppScope.of(context).profile;
+    if (vm.inpatient) {
+      // Inpatient records close at discharge, from the bedside chart.
+      return Row(children: [
+        Expanded(child: Text('Inpatient record. Discharge from the bedside chart.', style: Theme.of(context).textTheme.bodySmall)),
+        if (profile.can('ipd:ward'))
+          OutlinedButton.icon(onPressed: () => context.go('/ward'), icon: const Icon(Icons.bed_outlined), label: const Text('Ward round')),
+      ]);
+    }
     if (!open) {
       return Card(
         child: Padding(
@@ -118,11 +174,16 @@ class _FinishBar extends StatelessWidget {
         ),
       );
     }
-    return Row(children: [
-      Expanded(
-        child: Text(vm.canFinish ? 'Orders are on the bill automatically.' : 'Add a diagnosis to finish (required for NHIS claims).',
-            style: Theme.of(context).textTheme.bodySmall),
-      ),
+    return Wrap(spacing: NkwaSpace.sm, runSpacing: NkwaSpace.sm, alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center, children: [
+      Text(vm.canFinish ? 'Orders are on the bill automatically.' : 'Add a diagnosis to finish (required for NHIS claims).',
+          style: Theme.of(context).textTheme.bodySmall),
+      if (profile.can('ipd:admit'))
+        OutlinedButton.icon(
+          onPressed: vm.saving ? null : () => _admit(context),
+          icon: const Icon(Icons.local_hotel_outlined),
+          label: const Text('Admit patient'),
+        ),
       FilledButton.icon(
         onPressed: vm.canFinish && !vm.saving ? vm.finish : null,
         icon: const Icon(Icons.task_alt),
@@ -465,25 +526,57 @@ class _OrdersCard extends StatelessWidget {
   Future<void> _orderDrug(BuildContext context, CatalogItem item) async {
     final qty = TextEditingController(text: '1');
     final sig = TextEditingController();
+    final days = TextEditingController(text: '3');
+    final inpatient = vm.inpatient;
+    String freq = 'bd';
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text(item.name),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: sig, autofocus: true,
-              decoration: const InputDecoration(labelText: 'Dose & frequency', hintText: 'e.g. 1 tab bd x 5 days')),
-          const SizedBox(height: NkwaSpace.s3),
-          TextField(controller: qty, keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: 'Quantity to dispense', suffixText: item.unit ?? '')),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Prescribe')),
-        ],
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: Text(item.name),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (inpatient) ...[
+              // Inpatient: structured frequency drives the nurses' medication rounds.
+              DropdownButtonFormField<String>(
+                initialValue: freq,
+                decoration: const InputDecoration(labelText: 'Frequency (drives the MAR)'),
+                items: const [
+                  DropdownMenuItem(value: 'stat', child: Text('stat · once now')),
+                  DropdownMenuItem(value: 'od', child: Text('od · 08:00')),
+                  DropdownMenuItem(value: 'bd', child: Text('bd · 08:00, 20:00')),
+                  DropdownMenuItem(value: 'tds', child: Text('tds · 06:00, 14:00, 22:00')),
+                  DropdownMenuItem(value: 'qds', child: Text('qds · 00, 06, 12, 18')),
+                  DropdownMenuItem(value: 'prn', child: Text('prn · as needed')),
+                ],
+                onChanged: (v) => set(() => freq = v ?? 'bd'),
+              ),
+              const SizedBox(height: NkwaSpace.s3),
+              if (freq != 'stat' && freq != 'prn') ...[
+                TextField(controller: days, keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Duration', suffixText: 'days')),
+                const SizedBox(height: NkwaSpace.s3),
+              ],
+            ],
+            TextField(controller: sig, autofocus: !inpatient,
+                decoration: InputDecoration(labelText: inpatient ? 'Dose per administration' : 'Dose & frequency',
+                    hintText: inpatient ? 'e.g. 4 tabs' : 'e.g. 1 tab bd x 5 days')),
+            const SizedBox(height: NkwaSpace.s3),
+            TextField(controller: qty, keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: 'Quantity to dispense', suffixText: item.unit ?? '')),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Prescribe')),
+          ],
+        ),
       ),
     );
     if (ok == true) {
-      await vm.order(item, quantity: int.tryParse(qty.text) ?? 1, instructions: sig.text.trim().isEmpty ? null : sig.text.trim());
+      await vm.order(item,
+          quantity: int.tryParse(qty.text) ?? 1,
+          instructions: sig.text.trim().isEmpty ? null : sig.text.trim(),
+          frequency: inpatient ? freq : null,
+          durationDays: inpatient && freq != 'stat' && freq != 'prn' ? int.tryParse(days.text) : null);
     }
   }
 

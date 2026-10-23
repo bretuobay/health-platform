@@ -48,13 +48,26 @@ func Write(ctx context.Context, tx pgx.Tx, typ string, payload any) error {
 // Handler consumes one event inside the relay's tenant-scoped transaction.
 type Handler func(ctx context.Context, tx pgx.Tx, e Event) error
 
+// Consumer is a named subscription. Delivery is tracked per (event, consumer),
+// so every consumer sees every event of its type exactly once (at-least-once
+// with idempotent handlers), whichever relay instance delivers it.
+type Consumer struct {
+	Name, Type string
+	Handle     Handler
+}
+
+// On builds a Consumer: outbox.On("encounter.order_placed", "billing.charge", billing.HandleOrderPlaced).
+func On(eventType, name string, h Handler) Consumer {
+	return Consumer{Name: name, Type: eventType, Handle: h}
+}
+
 const maxAttempts = 10
 
 type Relay struct {
-	Pool     *db.Pool
-	Handlers map[string]Handler
-	Wake     <-chan struct{} // optional LISTEN wake-up; polling is the fallback
-	Interval time.Duration
+	Pool      *db.Pool
+	Consumers []Consumer
+	Wake      <-chan struct{} // optional LISTEN wake-up; polling is the fallback
+	Interval  time.Duration
 }
 
 func (r *Relay) Run(ctx context.Context) {
@@ -78,20 +91,26 @@ func (r *Relay) Run(ctx context.Context) {
 	}
 }
 
-// processOne claims the oldest pending event (SKIP LOCKED, so several API
-// instances can relay concurrently), runs its handler as nkwa_app in the
-// event's tenant, and marks it processed, all in one transaction.
+// processOne claims the oldest (event, consumer) pair this relay can deliver
+// and has not delivered yet. SKIP LOCKED lets several instances relay at once.
 func (r *Relay) processOne(ctx context.Context) (bool, error) {
+	types, names := make([]string, len(r.Consumers)), make([]string, len(r.Consumers))
+	byName := map[string]Handler{}
+	for i, c := range r.Consumers {
+		types[i], names[i] = c.Type, c.Name
+		byName[c.Name] = c.Handle
+	}
 	var e Event
+	var consumer string
 	var handlerErr error
 	err := pgx.BeginFunc(ctx, r.Pool.Pool, func(tx pgx.Tx) error {
-		// Claim only types this relay can handle. An instance that doesn't know a
-		// type (older build mid-deploy) must leave it for one that does, never
-		// mark it processed.
-		err := tx.QueryRow(ctx, `select id, tenant_id, type, payload from outbox_events
-			where processed_at is null and attempts < $1 and type = any($2)
-			order by id limit 1 for update skip locked`, maxAttempts, r.types()).
-			Scan(&e.ID, &e.TenantID, &e.Type, &e.Payload)
+		err := tx.QueryRow(ctx, `select e.id, e.tenant_id, e.type, e.payload, c.name
+			from outbox_events e
+			join unnest($1::text[], $2::text[]) as c(type, name) on c.type = e.type
+			left join outbox_deliveries d on d.event_id = e.id and d.consumer = c.name
+			where e.processed_at is null and (d.event_id is null or (d.processed_at is null and d.attempts < $3))
+			order by e.id limit 1 for update of e skip locked`, types, names, maxAttempts).
+			Scan(&e.ID, &e.TenantID, &e.Type, &e.Payload, &consumer)
 		if err != nil {
 			return err
 		}
@@ -102,36 +121,33 @@ func (r *Relay) processOne(ctx context.Context) (bool, error) {
 			return err
 		}
 		hctx := tenant.With(ctx, tenant.Principal{TenantID: e.TenantID})
-		if handlerErr = r.Handlers[e.Type](hctx, tx, e); handlerErr != nil {
+		if handlerErr = byName[consumer](hctx, tx, e); handlerErr != nil {
 			return handlerErr
 		}
-		_, err = tx.Exec(ctx, `update outbox_events set processed_at = now(), attempts = attempts + 1 where id = $1`, e.ID)
+		_, err = tx.Exec(ctx, `insert into outbox_deliveries (event_id, consumer, tenant_id, processed_at, attempts)
+			values ($1, $2, $3, now(), 1)
+			on conflict (event_id, consumer) do update set processed_at = now(), attempts = outbox_deliveries.attempts + 1`,
+			e.ID, consumer, e.TenantID)
 		return err
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return false, nil
 	case handlerErr != nil:
-		// Handler failed: the claim rolled back. Record the attempt separately so
-		// a poison event stops after maxAttempts instead of blocking forever.
-		_, uerr := r.Pool.Exec(ctx, `update outbox_events set attempts = attempts + 1, last_error = $2 where id = $1`,
-			e.ID, handlerErr.Error())
-		return true, errors.Join(fmt.Errorf("event %d (%s): %w", e.ID, e.Type, handlerErr), uerr)
+		// The claim rolled back; record the failed attempt so a poison event
+		// stops after maxAttempts for this consumer only.
+		_, uerr := r.Pool.Exec(ctx, `insert into outbox_deliveries (event_id, consumer, tenant_id, attempts, last_error)
+			values ($1, $2, $3, 1, $4)
+			on conflict (event_id, consumer) do update set attempts = outbox_deliveries.attempts + 1, last_error = excluded.last_error`,
+			e.ID, consumer, e.TenantID, handlerErr.Error())
+		return true, errors.Join(fmt.Errorf("event %d (%s → %s): %w", e.ID, e.Type, consumer, handlerErr), uerr)
 	case err != nil:
 		return false, err
 	}
 	return true, nil
 }
 
-func (r *Relay) types() []string {
-	ts := make([]string, 0, len(r.Handlers))
-	for t := range r.Handlers {
-		ts = append(ts, t)
-	}
-	return ts
-}
-
-// Drain processes pending events until none remain (tests, ops scripts).
+// Drain processes pending deliveries until none remain (tests, ops scripts).
 func (r *Relay) Drain(ctx context.Context) error {
 	for {
 		ok, err := r.processOne(ctx)
@@ -141,18 +157,5 @@ func (r *Relay) Drain(ctx context.Context) error {
 		if !ok {
 			return nil
 		}
-	}
-}
-
-// Fanout runs several consumers of one event type in the same transaction,
-// in order. Each must be idempotent on its own.
-func Fanout(hs ...Handler) Handler {
-	return func(ctx context.Context, tx pgx.Tx, e Event) error {
-		for _, h := range hs {
-			if err := h(ctx, tx, e); err != nil {
-				return err
-			}
-		}
-		return nil
 	}
 }

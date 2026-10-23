@@ -61,10 +61,12 @@ func TestInpatientStay(t *testing.T) {
 	pats := patient.NewService(patient.PostgresUoW{Pool: pool}, now)
 	encs := encounter.NewService(encounter.PostgresUoW{Pool: pool}, now)
 	bills := &billing.Service{Pool: pool, Provider: billing.Sandbox{}}
-	relay := &outbox.Relay{Pool: pool, Handlers: map[string]outbox.Handler{
-		encounter.EventOrderPlaced: outbox.Fanout(billing.HandleOrderPlaced, svc.HandleOrderPlaced),
-		ipd.EventBedNight:          billing.HandleBedNight,
-		encounter.EventClosed:      outbox.Fanout(queue.HandleEncounterClosed, claims.HandleEncounterClosed),
+	relay := &outbox.Relay{Pool: pool, Consumers: []outbox.Consumer{
+		outbox.On(encounter.EventOrderPlaced, "billing.charge", billing.HandleOrderPlaced),
+		outbox.On(encounter.EventOrderPlaced, "ipd.mar", svc.HandleOrderPlaced),
+		outbox.On(ipd.EventBedNight, "billing.bed_night", billing.HandleBedNight),
+		outbox.On(encounter.EventClosed, "queue.token_done", queue.HandleEncounterClosed),
+		outbox.On(encounter.EventClosed, "claims.open", claims.HandleEncounterClosed),
 	}}
 
 	p, err := pats.Register(doctor, patient.Registration{GivenName: name(), FamilyName: name(), Sex: patient.SexMale,
@@ -111,11 +113,25 @@ func TestInpatientStay(t *testing.T) {
 	if err := svc.RecordDose(nurse, chart.Doses[0].ID, "held", ""); !errors.Is(err, ipd.ErrInvalid) {
 		t.Fatal("holding a dose needs a reason")
 	}
-	if err := svc.RecordDose(nurse, chart.Doses[0].ID, "given", ""); err != nil {
+	// Doses in the window may be hours ahead: holding is always allowed, giving only near the due time.
+	if err := svc.RecordDose(nurse, chart.Doses[0].ID, "held", "Vomiting, review"); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.RecordDose(nurse, chart.Doses[0].ID, "given", ""); !errors.Is(err, ipd.ErrState) {
 		t.Fatal("a dose cannot be recorded twice")
+	}
+	last := chart.Doses[len(chart.Doses)-1]
+	if last.DueAt.After(time.Now().Add(time.Hour)) {
+		if err := svc.RecordDose(nurse, last.ID, "given", ""); !errors.Is(err, ipd.ErrState) {
+			t.Fatalf("giving a dose hours early must be refused: %v", err)
+		}
+	}
+	round, err := svc.Round(nurse)
+	if err != nil {
+		t.Fatalf("ward round: %v", err)
+	}
+	if !slices.ContainsFunc(round, func(r ipd.RoundRow) bool { return r.AdmissionID == admissionID }) {
+		t.Fatal("admitted patient missing from the ward round")
 	}
 
 	// Transfer: old bed → cleaning.

@@ -31,7 +31,8 @@ abstract interface class EncounterRepository {
   Future<Result<void>> addNote(String encounterId, Map<String, String> body);
   Future<Result<void>> addDiagnosis(String encounterId, String code, {bool primary = false});
   Future<Result<OrderOutcome>> placeOrder(String encounterId, String itemId,
-      {int quantity = 1, String? instructions, String? overrideReason, String? interactionOverride});
+      {int quantity = 1, String? instructions, String? overrideReason, String? interactionOverride,
+      String? frequency, int? durationDays});
   Future<Result<List<Diagnosis>>> searchIcd10(String q);
   Future<Result<List<CatalogItem>>> catalog({OrderKind? kind, String q = ''});
   Future<Result<void>> close(String encounterId);
@@ -85,8 +86,11 @@ class HttpEncounterRepository implements EncounterRepository {
 
   @override
   Future<Result<OrderOutcome>> placeOrder(String id, String itemId,
-          {int quantity = 1, String? instructions, String? overrideReason, String? interactionOverride}) async =>
+          {int quantity = 1, String? instructions, String? overrideReason, String? interactionOverride,
+          String? frequency, int? durationDays}) async =>
       switch (await _api.post('v1/encounters/$id/orders', {
+        'frequency': ?frequency,
+        'durationDays': ?durationDays,
         'itemId': itemId,
         'quantity': quantity,
         'instructions': ?instructions,

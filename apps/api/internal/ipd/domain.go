@@ -94,6 +94,17 @@ func DoseTimes(f Frequency, days int, start time.Time, loc *time.Location) []tim
 // GraceForDose: a dose not recorded this long after it was due is overdue.
 const GraceForDose = time.Hour
 
+// EarliestGive: a dose may be given up to this long before it is due (round
+// prep), never earlier. Prevents charting tonight's dose this afternoon.
+const EarliestGive = time.Hour
+
+func CanGive(due, now time.Time, loc *time.Location) error {
+	if due.After(now.Add(EarliestGive)) {
+		return fmt.Errorf("%w: this dose is not due until %s", ErrState, due.In(loc).Format("Mon 15:04"))
+	}
+	return nil
+}
+
 func Overdue(due time.Time, status string, now time.Time) bool {
 	return status == "due" && now.After(due.Add(GraceForDose))
 }

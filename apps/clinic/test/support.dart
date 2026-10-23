@@ -24,6 +24,7 @@ class World {
         lab: ops,
         pharmacy: ops,
         claims: ops,
+        ipd: ops,
         profile: profile,
         facilityName: profile.facility,
         demo: true,

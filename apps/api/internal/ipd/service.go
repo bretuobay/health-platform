@@ -453,8 +453,9 @@ func (s *Service) RecordDose(ctx context.Context, doseID, status, note string) e
 	}
 	return s.Pool.InTx(ctx, func(tx pgx.Tx) error {
 		var cur, patientID string
-		err := tx.QueryRow(ctx, `select d.status, a.patient_id from mar_doses d join admissions a on a.id = d.admission_id
-			where d.id = $1 for update of d`, doseID).Scan(&cur, &patientID)
+		var due time.Time
+		err := tx.QueryRow(ctx, `select d.status, a.patient_id, d.due_at from mar_doses d join admissions a on a.id = d.admission_id
+			where d.id = $1 for update of d`, doseID).Scan(&cur, &patientID, &due)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("%w: dose", ErrNotFound)
 		}
@@ -463,6 +464,11 @@ func (s *Service) RecordDose(ctx context.Context, doseID, status, note string) e
 		}
 		if cur != "due" {
 			return fmt.Errorf("%w: dose already recorded as %s", ErrState, cur)
+		}
+		if status == "given" {
+			if err := CanGive(due, s.Now(), s.Loc); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `update mar_doses set status = $2, note = nullif($3, ''), recorded_by = $4, recorded_at = now()
 			where id = $1`, doseID, status, note, p.StaffID); err != nil {
@@ -489,12 +495,12 @@ func (s *Service) Round(ctx context.Context) ([]RoundRow, error) {
 	err = s.Pool.InTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `select a.id, pt.given_name || ' ' || pt.family_name, pt.mrn, w.name, b.label, a.reason, a.status,
 			a.admitted_at,
-			(select count(*) from mar_doses d where d.admission_id = a.id and d.status = 'due' and d.due_at <= $2 + interval '1 hour'
-			   and d.due_at >= $2 - $3::interval),
-			(select count(*) from mar_doses d where d.admission_id = a.id and d.status = 'due' and d.due_at < $2 - $3::interval)
+			(select count(*) from mar_doses d where d.admission_id = a.id and d.status = 'due' and d.due_at <= $2
+			   and d.due_at >= $3),
+			(select count(*) from mar_doses d where d.admission_id = a.id and d.status = 'due' and d.due_at < $3)
 			from admissions a join patients pt on pt.id = a.patient_id join beds b on b.id = a.bed_id join wards w on w.id = b.ward_id
 			where a.facility_id = $1 and a.status <> 'discharged' order by w.name, b.label`,
-			p.FacilityID, s.Now(), GraceForDose.String())
+			p.FacilityID, s.Now().Add(EarliestGive), s.Now().Add(-GraceForDose))
 		if err != nil {
 			return err
 		}

@@ -47,12 +47,14 @@ func TestVisitLifecycleEvents(t *testing.T) {
 	ctx := dbtest.As(t, pool, dbtest.TenantA)
 	rec := &recorder{sent: map[string][]string{}}
 	n := &notify.Notifier{Sender: rec}
-	relay := &outbox.Relay{Pool: pool, Handlers: map[string]outbox.Handler{
-		encounter.EventOrderPlaced:    billing.HandleOrderPlaced,
-		encounter.EventClosed:         queue.HandleEncounterClosed,
-		queue.EventTokenIssued:        n.TokenIssued,
-		queue.EventTokenCalled:        n.TokenCalled,
-		billing.EventPaymentSucceeded: n.PaymentSucceeded,
+	// Test-only consumer names for SMS: the recorder must not race the
+	// production-named consumers other test packages run in parallel.
+	relay := &outbox.Relay{Pool: pool, Consumers: []outbox.Consumer{
+		outbox.On(encounter.EventOrderPlaced, "billing.charge", billing.HandleOrderPlaced),
+		outbox.On(encounter.EventClosed, "queue.token_done", queue.HandleEncounterClosed),
+		outbox.On(queue.EventTokenIssued, "test.notify.token_issued", n.TokenIssued),
+		outbox.On(queue.EventTokenCalled, "test.notify.token_called", n.TokenCalled),
+		outbox.On(billing.EventPaymentSucceeded, "test.notify.receipt", n.PaymentSucceeded),
 	}}
 	pats := patient.NewService(patient.PostgresUoW{Pool: pool}, time.Now)
 	q := queue.NewService(queue.PostgresUoW{Pool: pool}, time.Now, time.UTC)

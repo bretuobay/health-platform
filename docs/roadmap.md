@@ -77,6 +77,15 @@ rejection code list (local R01–R99), lab reference ranges reviewed by the lab 
 - **SMS** (Hubtel / Arkesel via the `@eco/sms` pattern): token issued, almost your turn, results ready.
 
 ## Phase 3: Inpatient (IPD, P0)
+
+**Status 2026-10-23: built and verified on Neon** (API + Flutter + demo). Live bed board (SSE) with guarded bed
+states; admit from consult (row-locked beds, one active admission per bed/patient); transfers; nightly
+accommodation charges (idempotent accrual → billing); MAR at fixed ward rounds with give/hold/refuse, overdue and
+too-early guards; discharge with drafted summary, checklist (diagnosis, signed summary, take-home meds, bill) and
+minutes-to-discharge (PRD ≤ 90). **Architecture change:** the outbox now tracks delivery per named consumer
+(`outbox_deliveries`), so no relay, old build or narrower worker can swallow an event for a consumer it lacks.
+**Not done:** NHIS pre-authorisation, deposits as a distinct ledger entry (today: a normal payment), nursing
+care plans/fluid charts, theatre.
 - ADT: admission from OPD/ER, transfer, discharge; a **live bed board** by ward and class, with bed status flowing occupied → cleaning → available in real time.
 - Deposits and pre-authorization at admission; daily accruals (room, nursing, consumables).
 - Nursing on tablets: vitals rounds, **medication administration record** (scheduled doses, missed-dose alerts), nursing notes, handover. Offline-first, append-only writes.

@@ -4,6 +4,7 @@ library;
 export 'src/api_client.dart';
 export 'src/clinical.dart';
 export 'src/clinical_repositories.dart';
+export 'src/inpatient.dart';
 export 'src/models.dart';
 export 'src/offline.dart';
 export 'src/operations.dart';

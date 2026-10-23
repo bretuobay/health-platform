@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:nkwa_core/nkwa_core.dart';
 
 import 'demo_repositories.dart';
@@ -44,13 +46,23 @@ class DemoClinic implements EncounterRepository, BillingRepository {
     return Ok(enc);
   }
 
-  void _order(_Enc e, CatalogItem item, int qty, {String? instructions, String? override}) {
-    final o = ClinicalOrder('o${++_seq}', item, qty, 'ordered', instructions: instructions, overrideReason: override);
+  void _order(_Enc e, CatalogItem item, int qty, {String? instructions, String? override, String? frequency, int? days}) {
+    final o = ClinicalOrder('o${++_seq}', item, qty, 'ordered',
+        instructions: instructions, overrideReason: override, frequency: frequency, durationDays: days);
     e.orders.add(o);
     final (_, cash, nhis) = _catalog.firstWhere((c) => c.$1.id == item.id);
     final useNhis = e.enc.payer == Payer.nhis && nhis != null;
     final unit = useNhis ? nhis : cash;
     e.charges.add(Charge('ch${o.id}', item.name, qty, Pesewas(unit), Pesewas(unit * qty), useNhis ? Payer.nhis : Payer.cash));
+  }
+
+  /// Opens an inpatient encounter (demo admission). No consultation fee: IPD bills by the night.
+  Encounter _openIpd(String patientId) {
+    final p = _patients.byId(patientId);
+    final enc = Encounter('e${++_seq}', patientId, p?.nhisNumber != null ? Payer.nhis : Payer.cash, 'open', DateTime.now(),
+        kind: 'ipd');
+    _encounters[enc.id] = _Enc(enc, p?.fullName ?? 'Patient', p?.mrn ?? '');
+    return enc;
   }
 
   Result<_Enc> _get(String id) {
@@ -108,8 +120,12 @@ class DemoClinic implements EncounterRepository, BillingRepository {
 
   @override
   Future<Result<OrderOutcome>> placeOrder(String id, String itemId,
-      {int quantity = 1, String? instructions, String? overrideReason, String? interactionOverride}) async {
+      {int quantity = 1, String? instructions, String? overrideReason, String? interactionOverride,
+      String? frequency, int? durationDays}) async {
     final e = _encounters[id]!;
+    if (e.enc.inpatient && _catalog.firstWhere((c) => c.$1.id == itemId).$1.kind == OrderKind.drug && frequency == null) {
+      return const Err(ValidationFailure('Inpatient prescriptions need a frequency (od, bd, tds, qds, stat or prn)'));
+    }
     final item = _catalog.firstWhere((c) => c.$1.id == itemId).$1;
     final allergic = (_allergies[e.enc.patientId] ?? const []).where((a) => item.ingredient == a).firstOrNull;
     if (allergic != null && (overrideReason == null || overrideReason.trim().isEmpty)) {
@@ -124,7 +140,7 @@ class DemoClinic implements EncounterRepository, BillingRepository {
     if (hits.isNotEmpty && (interactionOverride == null || interactionOverride.trim().isEmpty)) {
       return Ok(InteractionBlocked(hits));
     }
-    _order(e, item, quantity, instructions: instructions, override: overrideReason);
+    _order(e, item, quantity, instructions: instructions, override: overrideReason, frequency: frequency, days: durationDays);
     return Ok(OrderPlaced(e.orders.last));
   }
 
@@ -188,7 +204,7 @@ class DemoClinic implements EncounterRepository, BillingRepository {
 
 class _Enc {
   _Enc(this.enc, this.name, this.mrn);
-  final Encounter enc;
+  Encounter enc;
   final String name, mrn;
   final vitals = <Vitals>[];
   final notes = <ClinicalNote>[];
@@ -204,7 +220,7 @@ class _Enc {
 typedef _Analyte = ({String id, String name, String? unit, List<String> choices, List<String> abnormal,
     double? lo, double? hi, double? critLo, double? critHi});
 
-class DemoOps implements LabRepository, PharmacyRepository, ClaimsRepository {
+class DemoOps implements LabRepository, PharmacyRepository, ClaimsRepository, IpdRepository {
   DemoOps(this._clinic);
   final DemoClinic _clinic;
 
@@ -363,6 +379,235 @@ class DemoOps implements LabRepository, PharmacyRepository, ClaimsRepository {
     if (quantity <= 0 || !expiresOn.isAfter(DateTime.now())) return const Err(ValidationFailure('Check quantity and expiry'));
     (_stock[itemId] ??= []).add((batchNo, expiresOn, quantity));
     return const Ok(null);
+  }
+
+  // Inpatient
+  final _beds = <String, (String ward, String cls, String label, BedStatus st)>{
+    for (final (w, cls, n) in [('Female Medical', 'general', 8), ('Male Medical', 'general', 8), ('Private Wing', 'private', 4)])
+      for (var i = 1; i <= n; i++)
+        '$w/$i': (w, cls, 'B-${i.toString().padLeft(2, '0')}',
+            w == 'Female Medical' && i == 3 ? BedStatus.cleaning : w == 'Male Medical' && i == 6 ? BedStatus.maintenance : BedStatus.available),
+  };
+  final _adm = <String, ({String patientId, String encId, String bed, String reason, DateTime at, String status, bool signed, bool takeHome, Map<String, String> summary, DateTime? started})>{};
+  final _doses = <String, (DoseStatus, String?)>{}; // '$orderId@$due' → status
+  final _boardChanges = StreamController<void>.broadcast();
+
+  String? _occupantOf(String bed) =>
+      _adm.entries.where((e) => e.value.bed == bed && e.value.status != 'discharged').map((e) => e.key).firstOrNull;
+
+  BedBoard _board() {
+    final wards = <String, List<BedView>>{};
+    final cls = <String, String>{};
+    _beds.forEach((id, b) {
+      final aid = _occupantOf(id);
+      final a = aid == null ? null : _adm[aid]!;
+      final p = a == null ? null : _clinic._patients.byId(a.patientId);
+      (wards[b.$1] ??= []).add(BedView(id, b.$3, b.$4, DateTime.now(),
+          occupant: a == null ? null : Occupant(aid!, a.patientId, p?.fullName ?? 'Patient', p?.mrn ?? '', p?.sex.name ?? '', a.reason, a.status, a.at)));
+      cls[b.$1] = b.$2;
+    });
+    final ws = [
+      for (final MapEntry(:key, :value) in wards.entries)
+        WardView(key, key, cls[key]!, value.where((b) => b.status == BedStatus.available).length,
+            value.where((b) => b.status == BedStatus.occupied).length, value),
+    ];
+    final inService = _beds.values.where((b) => b.$4 != BedStatus.maintenance).length;
+    final occ = _beds.values.where((b) => b.$4 == BedStatus.occupied).length;
+    return BedBoard(ws, inService == 0 ? 0 : occ * 100 ~/ inService, occ, inService);
+  }
+
+  void _setBed(String id, BedStatus st) {
+    final b = _beds[id]!;
+    _beds[id] = (b.$1, b.$2, b.$3, st);
+    _boardChanges.add(null);
+  }
+
+  @override
+  Future<Result<BedBoard>> board() async => Ok(_board());
+
+  @override
+  Stream<BedBoard> watchBoard() async* {
+    yield _board();
+    yield* _boardChanges.stream.map((_) => _board());
+  }
+
+  @override
+  Future<Result<void>> setBedStatus(String bedId, BedStatus status) async {
+    final cur = _beds[bedId]!.$4;
+    final ok = switch ((cur, status)) {
+      (BedStatus.cleaning, BedStatus.available) || (BedStatus.available, BedStatus.maintenance) ||
+      (BedStatus.maintenance, BedStatus.available) || (BedStatus.cleaning, BedStatus.maintenance) => true,
+      _ => false,
+    };
+    if (!ok) return Err(ValidationFailure('Bed cannot go from ${cur.name} to ${status.name}'));
+    _setBed(bedId, status);
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<(String, String)>> admit(
+      {required String patientId, required String bedId, required String reason, String? sourceEncounterId}) async {
+    if (_beds[bedId]!.$4 != BedStatus.available) return const Err(ValidationFailure('That bed is not available'));
+    if (_adm.values.any((a) => a.patientId == patientId && a.status != 'discharged')) {
+      return const Err(ValidationFailure('Patient is already admitted'));
+    }
+    final enc = _clinic._openIpd(patientId);
+    final id = 'adm${++_seq}';
+    _adm[id] = (patientId: patientId, encId: enc.id, bed: bedId, reason: reason, at: DateTime.now(), status: 'admitted',
+        signed: false, takeHome: false, summary: const {}, started: null);
+    _setBed(bedId, BedStatus.occupied);
+    return Ok((id, enc.id));
+  }
+
+  @override
+  Future<Result<void>> transfer(String admissionId, String bedId) async {
+    final a = _adm[admissionId]!;
+    if (_beds[bedId]!.$4 != BedStatus.available) return const Err(ValidationFailure('That bed is not available'));
+    _setBed(a.bed, BedStatus.cleaning);
+    _adm[admissionId] = (patientId: a.patientId, encId: a.encId, bed: bedId, reason: a.reason, at: a.at, status: a.status,
+        signed: a.signed, takeHome: a.takeHome, summary: a.summary, started: a.started);
+    _setBed(bedId, BedStatus.occupied);
+    return const Ok(null);
+  }
+
+  static const _rounds = {'od': [8], 'bd': [8, 20], 'tds': [6, 14, 22], 'qds': [0, 6, 12, 18]};
+
+  List<Dose> _dosesFor(String admissionId) {
+    final a = _adm[admissionId]!;
+    final e = _clinic._encounters[a.encId]!;
+    final now = DateTime.now();
+    final out = <Dose>[];
+    for (final o in e.orders.where((o) => o.item.kind == OrderKind.drug && o.frequency != null)) {
+      final hours = _rounds[o.frequency];
+      final times = <DateTime>[];
+      if (o.frequency == 'stat') times.add(a.at);
+      if (hours != null) {
+        final total = hours.length * (o.durationDays ?? 1);
+        final start = DateTime(a.at.year, a.at.month, a.at.day);
+        for (var d = 0; times.length < total; d++) {
+          for (final h in hours) {
+            final t = start.add(Duration(days: d, hours: h));
+            if (!t.isBefore(a.at.subtract(const Duration(minutes: 1))) && times.length < total) times.add(t);
+          }
+        }
+      }
+      for (final t in times) {
+        if (t.isBefore(now.subtract(const Duration(hours: 24))) || t.isAfter(now.add(const Duration(hours: 24)))) continue;
+        final rec = _doses['${o.id}@$t'];
+        final st = rec?.$1 ?? DoseStatus.due;
+        out.add(Dose('${o.id}@$t', o.item.name, o.frequency!, st, t, instructions: o.instructions, note: rec?.$2,
+            overdue: st == DoseStatus.due && now.isAfter(t.add(const Duration(hours: 1)))));
+      }
+    }
+    return out..sort((x, y) => x.dueAt.compareTo(y.dueAt));
+  }
+
+  @override
+  Future<Result<List<RoundPatient>>> round() async => Ok([
+        for (final MapEntry(:key, :value) in _adm.entries)
+          if (value.status != 'discharged')
+            () {
+              final ds = _dosesFor(key);
+              final b = _beds[value.bed]!;
+              final p = _clinic._patients.byId(value.patientId);
+              final now = DateTime.now();
+              return RoundPatient(key, p?.fullName ?? 'Patient', p?.mrn ?? '', b.$1, b.$3, value.reason, value.status, value.at,
+                  ds.where((d) => d.status == DoseStatus.due && !d.overdue && d.dueAt.isBefore(now.add(const Duration(hours: 1)))).length,
+                  ds.where((d) => d.overdue).length);
+            }(),
+      ]);
+
+  @override
+  Future<Result<Chart>> chart(String admissionId) async {
+    final a = _adm[admissionId]!;
+    final b = _beds[a.bed]!;
+    final p = _clinic._patients.byId(a.patientId);
+    return Ok(Chart(admissionId, a.encId, a.patientId, p?.fullName ?? 'Patient', p?.mrn ?? '', b.$1, b.$3, a.reason,
+        a.status, a.at, _dosesFor(admissionId)));
+  }
+
+  @override
+  Future<Result<void>> recordDose(String doseId, DoseStatus status, {String? note}) async {
+    if (status != DoseStatus.given && (note == null || note.trim().isEmpty)) {
+      return Err(ValidationFailure('Say why the dose was ${status.name}'));
+    }
+    if (_doses.containsKey(doseId)) return const Err(ValidationFailure('Dose already recorded'));
+    _doses[doseId] = (status, note);
+    return const Ok(null);
+  }
+
+  DischargeState _discharge(String id) {
+    final a = _adm[id]!;
+    final e = _clinic._encounters[a.encId]!;
+    final bal = _clinic._bill(e).balance.value;
+    final missing = [
+      if (e.diagnoses.isEmpty) 'Diagnosis on the admission record',
+      if (!a.signed) 'Discharge summary signed by the doctor',
+      if (!a.takeHome) 'Take-home medicines handed over',
+      if (bal > 0) 'Final bill settled at billing',
+    ];
+    return DischargeState(id, a.status, a.summary, a.signed, a.takeHome, e.diagnoses.isNotEmpty, bal <= 0, bal, missing,
+        startedAt: a.started);
+  }
+
+  void _updateAdm(String id, {String? status, bool? signed, bool? takeHome, Map<String, String>? summary, DateTime? started}) {
+    final a = _adm[id]!;
+    _adm[id] = (patientId: a.patientId, encId: a.encId, bed: a.bed, reason: a.reason, at: a.at, status: status ?? a.status,
+        signed: signed ?? a.signed, takeHome: takeHome ?? a.takeHome, summary: summary ?? a.summary, started: started ?? a.started);
+    _boardChanges.add(null);
+  }
+
+  @override
+  Future<Result<DischargeState>> discharge(String admissionId) async => Ok(_discharge(admissionId));
+
+  @override
+  Future<Result<DischargeState>> startDischarge(String admissionId) async {
+    final a = _adm[admissionId]!;
+    final e = _clinic._encounters[a.encId]!;
+    if (a.status == 'admitted') {
+      // One bed night per started day so the final bill is realistic in demo mode.
+      final nights = DateTime.now().difference(a.at).inDays.clamp(1, 60);
+      for (var i = 0; i < nights; i++) {
+        e.charges.add(Charge('night$admissionId$i', 'General ward · night ${i + 1}', 1,
+            Pesewas(e.enc.payer == Payer.nhis ? 9000 : 15000), Pesewas(e.enc.payer == Payer.nhis ? 9000 : 15000),
+            e.enc.payer));
+      }
+      _updateAdm(admissionId, status: 'discharge_pending', started: DateTime.now(), summary: {
+        'reason': a.reason,
+        'diagnoses': e.diagnoses.map((d) => '${d.code} ${d.title}').join('; '),
+        'keyResults': [for (final o in e.orders) for (final r in o.results) if (r.abnormal) '${r.name} ${r.value} (${r.flag})'].join('; '),
+        'treatment': [for (final o in e.orders.where((o) => o.item.kind == OrderKind.drug)) '${o.item.name} ${o.frequency ?? ''}'].join('; '),
+        'dischargeMedication': '',
+        'followUp': 'Review at OPD in 1 week',
+      });
+    }
+    return Ok(_discharge(admissionId));
+  }
+
+  @override
+  Future<Result<void>> signSummary(String admissionId, Map<String, String> summary) async {
+    if ((summary['diagnoses'] ?? '').isEmpty || (summary['followUp'] ?? '').isEmpty) {
+      return const Err(ValidationFailure('Summary needs diagnoses and follow-up'));
+    }
+    _updateAdm(admissionId, signed: true, summary: summary);
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void>> takeHomeDone(String admissionId) async {
+    _updateAdm(admissionId, takeHome: true);
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<CompleteOutcome>> complete(String admissionId) async {
+    final d = _discharge(admissionId);
+    if (d.missing.isNotEmpty) return Ok(DischargeBlocked(d.missing));
+    final a = _adm[admissionId]!;
+    _clinic._encounters[a.encId]!.closed = true;
+    _updateAdm(admissionId, status: 'discharged');
+    _setBed(a.bed, BedStatus.cleaning);
+    return Ok(Discharged(DateTime.now().difference(a.started ?? DateTime.now()).inMinutes));
   }
 
   // Claims

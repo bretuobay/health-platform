@@ -80,3 +80,12 @@ func TestChecklistAndOverdue(t *testing.T) {
 		t.Error("discharge minutes")
 	}
 }
+
+func TestCanGive(t *testing.T) {
+	if CanGive(at(23, 20, 0), at(23, 19, 15), accra) != nil {
+		t.Error("45 min early is fine (round prep)")
+	}
+	if !errors.Is(CanGive(at(23, 20, 0), at(23, 16, 0), accra), ErrState) {
+		t.Error("4 h early must be refused")
+	}
+}
