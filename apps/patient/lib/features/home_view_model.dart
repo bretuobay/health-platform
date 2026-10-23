@@ -4,7 +4,17 @@ import 'package:flutter/foundation.dart';
 import 'package:nkwa_core/nkwa_core.dart';
 
 final class HomeState {
-  HomeState({this.queue, List<LabResultView> results = const [], List<MedicineView> medicines = const [], List<BillView> bills = const [], this.failure, this.loaded = false, this.paying}) : results = List.unmodifiable(results), medicines = List.unmodifiable(medicines), bills = List.unmodifiable(bills);
+  HomeState({
+    this.queue,
+    List<LabResultView> results = const [],
+    List<MedicineView> medicines = const [],
+    List<BillView> bills = const [],
+    this.failure,
+    this.loaded = false,
+    this.paying,
+  }) : results = List.unmodifiable(results),
+       medicines = List.unmodifiable(medicines),
+       bills = List.unmodifiable(bills);
 
   final QueueStatus? queue;
   final List<LabResultView> results;
@@ -14,14 +24,26 @@ final class HomeState {
   final bool loaded;
   final String? paying;
 
-  HomeState copyWith({QueueStatus? queue, List<LabResultView>? results, List<MedicineView>? medicines, List<BillView>? bills, Failure? failure, bool? loaded, String? paying, bool clearQueue = false, bool clearFailure = false, bool clearPaying = false}) => HomeState(
+  HomeState copyWith({
+    QueueStatus? queue,
+    List<LabResultView>? results,
+    List<MedicineView>? medicines,
+    List<BillView>? bills,
+    Failure? failure,
+    bool? loaded,
+    String? paying,
+    bool clearQueue = false,
+    bool clearFailure = false,
+    bool clearPaying = false,
+  }) => HomeState(
     queue: clearQueue ? null : queue ?? this.queue,
     results: results ?? this.results,
     medicines: medicines ?? this.medicines,
     bills: bills ?? this.bills,
     failure: clearFailure ? null : failure ?? this.failure,
     loaded: loaded ?? this.loaded,
-    paying: clearPaying ? null : paying ?? this.paying);
+    paying: clearPaying ? null : paying ?? this.paying,
+  );
 }
 
 /// Everything for one profile. The queue polls every 15 s while open: cheap
@@ -44,7 +66,7 @@ class HomeViewModel extends ChangeNotifier {
     return refresh();
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool finishPayment = false}) async {
     final r = await (_portal.queue(profile.id), _portal.results(profile.id), _portal.medicines(profile.id), _portal.bills(profile.id)).wait;
     final failure = [r.$1, r.$2, r.$3, r.$4].whereType<Err<Object?>>().firstOrNull?.failure;
     _emit(state.copyWith(
@@ -52,7 +74,7 @@ class HomeViewModel extends ChangeNotifier {
       results: switch (r.$2) { Ok(:final value) => value, _ => null },
       medicines: switch (r.$3) { Ok(:final value) => value, _ => null },
       bills: switch (r.$4) { Ok(:final value) => value, _ => null },
-      failure: failure, clearFailure: failure == null, loaded: true));
+      failure: failure, clearFailure: failure == null, loaded: true, clearPaying: finishPayment));
   }
 
   Future<void> _pollQueue() async {
@@ -76,8 +98,7 @@ class HomeViewModel extends ChangeNotifier {
       case Err(failure: final f):
         _emit(state.copyWith(failure: f));
     }
-    _emit(state.copyWith(clearPaying: true));
-    await refresh();
+    await refresh(finishPayment: true);
     return message;
   }
 
