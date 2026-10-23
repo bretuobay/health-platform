@@ -32,7 +32,8 @@ class _HomeViewState extends State<HomeView> {
         final pages = [_QueueTab(vm), _ResultsTab(vm), _MedicinesTab(vm), _BillsTab(vm, s.phone)];
         return Scaffold(
           appBar: AppBar(
-            title: const BrandLogo(size: 28),
+            // Phones: mark only, so the family switcher and actions keep their room.
+            title: BrandLogo(size: 28, markOnly: MediaQuery.sizeOf(context).width < NkwaBreakpoint.sm),
             actions: [
               if (s.profiles.length > 1)
                 PopupMenuButton<Profile>(
@@ -54,6 +55,7 @@ class _HomeViewState extends State<HomeView> {
                     ]),
                   ),
                 ),
+              const ThemeModeButton(),
               IconButton(
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => PrivacyView(repo: s.portal!.privacy, profile: p))),

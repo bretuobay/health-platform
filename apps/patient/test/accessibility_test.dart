@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nkwa_patient/data/demo_portal.dart';
 import 'package:nkwa_patient/features/session_view_model.dart';
 import 'package:nkwa_patient/main.dart';
+import 'package:nkwa_ui/nkwa_ui.dart';
 import 'package:nkwa_ui/testing.dart';
 
 import 'support.dart';
@@ -22,7 +23,7 @@ void main() {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
-        await tester.pumpWidget(await app());
+        await tester.pumpWidget(ThemeModeScope(controller: ThemeModeController(), child: await app()));
         await tester.pumpAndSettle();
         if (open != null) {
           await tester.tap(open);

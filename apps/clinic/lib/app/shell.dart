@@ -142,6 +142,8 @@ class _AccountMenu extends StatelessWidget {
           ]),
         ),
         const PopupMenuDivider(),
+        ...themeModeMenuItems<String>(context),
+        const PopupMenuDivider(),
         if (scope.signOut != null)
           PopupMenuItem(
             value: 'signout',

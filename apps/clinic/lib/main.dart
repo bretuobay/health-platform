@@ -57,6 +57,9 @@ Future<void> main() async {
       if (session.token != null) outbox!.flush();
     });
   }
+  // Appearance is a device preference (not per user), kept across sessions.
+  final prefs = PrefsStore();
+  final themeMode = await ThemeModeController.restore(read: prefs.read, write: prefs.write);
   final demoPatients = DemoPatientRepository();
   final demoClinic = DemoClinic(demoPatients);
   final demoOps = DemoOps(demoClinic);
@@ -80,19 +83,22 @@ Future<void> main() async {
         child: child,
       );
 
-  runApp(ClinicRoot(
-    session: session,
-    demo: demo,
-    signedIn: (profile) => scopeFor(
-      profile,
-      NkwaClinicApp(
-        router: buildRouter(profile),
-        idleLock: (child) => IdleLock(
-          store: demo ? MemoryStore() : PrefsStore(),
-          userKey: session.username,
-          timeout: Duration(minutes: _idleMinutes >= 0 ? _idleMinutes : (demo ? 0 : 5)),
-          onGiveUp: session.signOut,
-          child: child,
+  runApp(ThemeModeScope(
+    controller: themeMode,
+    child: ClinicRoot(
+      session: session,
+      demo: demo,
+      signedIn: (profile) => scopeFor(
+        profile,
+        NkwaClinicApp(
+          router: buildRouter(profile),
+          idleLock: (child) => IdleLock(
+            store: demo ? MemoryStore() : prefs,
+            userKey: session.username,
+            timeout: Duration(minutes: _idleMinutes >= 0 ? _idleMinutes : (demo ? 0 : 5)),
+            onGiveUp: session.signOut,
+            child: child,
+          ),
         ),
       ),
     ),
@@ -116,6 +122,7 @@ class ClinicRoot extends StatelessWidget {
               title: 'Nkwa Health',
               theme: NkwaTheme.light(),
               darkTheme: NkwaTheme.dark(),
+              themeMode: ThemeModeScope.modeOf(context),
               debugShowCheckedModeBanner: false,
               home: StaffSignInView(session: session, devHint: true),
             ),
@@ -173,6 +180,7 @@ class NkwaClinicApp extends StatelessWidget {
         title: 'Nkwa Health',
         theme: NkwaTheme.light(),
         darkTheme: NkwaTheme.dark(),
+        themeMode: ThemeModeScope.modeOf(context),
         routerConfig: router,
         debugShowCheckedModeBanner: false,
         builder: (context, child) => idleLock == null ? child! : idleLock!(child!),

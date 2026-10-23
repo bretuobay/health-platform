@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:nkwa_core/nkwa_core.dart';
 import 'package:nkwa_ui/nkwa_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/demo_portal.dart';
 import 'features/home_view.dart';
@@ -12,7 +13,10 @@ const _apiUrl = String.fromEnvironment('API_URL');
 const _tenant = String.fromEnvironment('TENANT', defaultValue: '00000000-0000-0000-0000-0000000000a1');
 const _hospital = String.fromEnvironment('HOSPITAL', defaultValue: 'Asafo Hospital');
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = SharedPreferencesAsync();
+  final themeMode = await ThemeModeController.restore(read: prefs.getString, write: prefs.setString);
   final demo = _apiUrl.isEmpty;
   final demoPortal = DemoPortal();
   final session = SessionViewModel(
@@ -23,7 +27,7 @@ void main() {
         : HttpPortalRepository(ApiClient(
             baseUrl: Uri.parse(_apiUrl), token: () async => 'dev:patient:$phone', headers: const {'X-Nkwa-Tenant': _tenant})),
   );
-  runApp(NkwaPatientApp(session: session, demo: demo));
+  runApp(ThemeModeScope(controller: themeMode, child: NkwaPatientApp(session: session, demo: demo)));
 }
 
 class NkwaPatientApp extends StatelessWidget {
@@ -36,6 +40,7 @@ class NkwaPatientApp extends StatelessWidget {
         title: '$_hospital · Nkwa Health',
         theme: NkwaTheme.light(),
         darkTheme: NkwaTheme.dark(),
+        themeMode: ThemeModeScope.modeOf(context),
         debugShowCheckedModeBanner: false,
         home: ListenableBuilder(
           listenable: session,

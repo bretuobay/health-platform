@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nkwa_patient/data/demo_portal.dart';
 import 'package:nkwa_patient/features/session_view_model.dart';
 import 'package:nkwa_patient/main.dart';
+import 'package:nkwa_ui/nkwa_ui.dart';
 import 'package:nkwa_ui/testing.dart';
 
 import 'support.dart';
@@ -23,7 +24,7 @@ void main() {
     tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    await tester.pumpWidget(RepaintBoundary(key: const ValueKey('shot'), child: app));
+    await tester.pumpWidget(RepaintBoundary(key: const ValueKey('shot'), child: ThemeModeScope(controller: ThemeModeController(), child: app)));
     await tester.pumpAndSettle();
     if (open != null) {
       await tester.tap(open);

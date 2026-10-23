@@ -22,7 +22,7 @@ void main() {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
-        await tester.pumpWidget(build());
+        await tester.pumpWidget(ThemeModeScope(controller: ThemeModeController(), child: build()));
         await tester.pumpAndSettle();
         final where = '${dark ? 'dark' : 'light'} $name';
         await expectLater(tester, meetsGuideline(textContrastGuideline), reason: where);

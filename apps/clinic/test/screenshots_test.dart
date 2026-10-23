@@ -24,7 +24,7 @@ void main() {
     tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    await tester.pumpWidget(RepaintBoundary(key: const ValueKey('shot'), child: app));
+    await tester.pumpWidget(RepaintBoundary(key: const ValueKey('shot'), child: ThemeModeScope(controller: ThemeModeController(), child: app)));
     await tester.pumpAndSettle();
     if (then != null) {
       await then();
@@ -88,5 +88,8 @@ void main() {
     await shot(tester, '10-queue-board', desk, w.routed('front-desk-1', '/queue'));
     await shot(tester, '11-privacy', desk, w.routed('admin-1', '/privacy'));
     await shot(tester, '12-claims', desk, w.routed('billing-1', '/claims'));
+    await shot(tester, '13-account-menu', desk, w.routed('doctor-1', '/worklist'), then: () async {
+      await tester.tap(find.byTooltip('Account: Dr. Kwame Mensah'));
+    });
   }, skip: !_enabled);
 }

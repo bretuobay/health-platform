@@ -46,7 +46,7 @@ Contexts: `patient` (MPI), `queue` (appointments + tokens), `encounter` (OPD/IPD
 - **UI: Baobab Emerald.** `nkwa_ui` ports the Emerald theme the Baobab back-office apps ship (`ecommerce-platform/packages/ui/src/tokens/themes/emerald.css`), not the unbranded `tokens.css` fallback. Change values there first, then in `tokens.dart`.
   - **Surfaces:** a tinted page (`background`) with white cards, header and sidebar (`surface`). Elevation comes from borders, not shadows. Radius is 8 px for controls and 16 px for cards.
   - **Type:** Inter for UI text and figures; Plus Jakarta Sans for page titles, section headings and KPI values. Both are bundled as OFL static TTFs, so nothing is fetched at runtime.
-  - **Dark mode:** the Emerald dark palette, following the device setting.
+  - **Dark mode:** the Emerald dark palette. Users choose Match device / Light / Dark (clinic: account menu; patient: app-bar button). `ThemeModeController` saves the choice per device through an injected read/write pair, so `nkwa_ui` stays plugin-free.
   - **Nkwa additions:**
     - `fieldBorder`: control boundaries at ≥ 3:1 (WCAG 1.4.11). Emerald's `border` is decorative only.
     - Chart series checked with the dataviz validator.
