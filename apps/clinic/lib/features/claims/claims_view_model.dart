@@ -2,7 +2,16 @@ import 'package:flutter/foundation.dart';
 import 'package:nkwa_core/nkwa_core.dart';
 
 final class ClaimsState {
-  ClaimsState({List<Claim> claims = const [], Map<String, String> reasons = const {}, this.filter, this.selected, this.failure, this.busy = false, this.lastExport}) : claims = List.unmodifiable(claims), reasons = Map.unmodifiable(reasons);
+  ClaimsState({
+    List<Claim> claims = const [],
+    Map<String, String> reasons = const {},
+    this.filter,
+    this.selected,
+    this.failure,
+    this.busy = false,
+    this.lastExport,
+  }) : claims = List.unmodifiable(claims),
+       reasons = Map.unmodifiable(reasons);
 
   final List<Claim> claims;
   final Map<String, String> reasons;
@@ -12,14 +21,27 @@ final class ClaimsState {
   final bool busy;
   final String? lastExport;
 
-  ClaimsState copyWith({List<Claim>? claims, Map<String, String>? reasons, ClaimStatus? filter, Claim? selected, Failure? failure, bool? busy, String? lastExport, bool clearFilter = false, bool clearSelected = false, bool clearFailure = false, bool clearLastExport = false}) => ClaimsState(
+  ClaimsState copyWith({
+    List<Claim>? claims,
+    Map<String, String>? reasons,
+    ClaimStatus? filter,
+    Claim? selected,
+    Failure? failure,
+    bool? busy,
+    String? lastExport,
+    bool clearFilter = false,
+    bool clearSelected = false,
+    bool clearFailure = false,
+    bool clearLastExport = false,
+  }) => ClaimsState(
     claims: claims ?? this.claims,
     reasons: reasons ?? this.reasons,
     filter: clearFilter ? null : filter ?? this.filter,
     selected: clearSelected ? null : selected ?? this.selected,
     failure: clearFailure ? null : failure ?? this.failure,
     busy: busy ?? this.busy,
-    lastExport: clearLastExport ? null : lastExport ?? this.lastExport);
+    lastExport: clearLastExport ? null : lastExport ?? this.lastExport,
+  );
 }
 
 class ClaimsViewModel extends ChangeNotifier {
@@ -38,14 +60,14 @@ class ClaimsViewModel extends ChangeNotifier {
 
   Future<void> load() => refresh();
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool finishAction = false}) async {
     switch (await _claims.list()) {
       case Ok(value: (final cs, final rs)):
         final selected = state.selected == null ? null : cs.where((c) => c.id == state.selected!.id).firstOrNull;
         _emit(state.copyWith(claims: cs, reasons: rs, selected: selected,
-          clearSelected: selected == null, clearFailure: true));
+          clearSelected: selected == null, clearFailure: true, busy: finishAction ? false : null));
       case Err(failure: final f):
-        _emit(state.copyWith(failure: f));
+        _emit(state.copyWith(failure: f, busy: finishAction ? false : null));
     }
   }
 
@@ -77,8 +99,7 @@ class ClaimsViewModel extends ChangeNotifier {
       case Err(failure: final e):
         _emit(state.copyWith(failure: e));
     }
-    _emit(state.copyWith(busy: false));
-    await refresh();
+    await refresh(finishAction: true);
     return outcome;
   }
 }
