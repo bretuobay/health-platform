@@ -16,7 +16,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(World().app(StaffProfile.demo));
       await tester.pumpAndSettle();
-      expect(find.text('Who is the patient?'), findsOneWidget);
+      expect(find.text('Hospital dashboard'), findsOneWidget); // demo admin lands on the first permitted module
     });
   }
 

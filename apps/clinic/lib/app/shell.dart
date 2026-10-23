@@ -14,6 +14,7 @@ class Destination {
 /// Each module appears only for roles holding its permission. The API
 /// enforces the same permissions; hiding is for clarity, not security.
 const destinations = [
+  Destination('/dashboard', 'Dashboard', Icons.insights_outlined, 'reports:view'),
   Destination('/front-desk', 'Front desk', Icons.badge_outlined, 'patient:write'),
   Destination('/worklist', 'Consult', Icons.medical_services_outlined, 'encounter:write'),
   Destination('/ward', 'Ward round', Icons.bed_outlined, 'ipd:ward'),

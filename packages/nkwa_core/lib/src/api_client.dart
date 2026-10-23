@@ -16,15 +16,17 @@ class ApiResponse {
 /// Thin JSON-over-HTTP client. Maps transport errors to [Failure]s so
 /// repositories never see exceptions.
 class ApiClient {
-  ApiClient({required this.baseUrl, required this.token, http.Client? client})
+  ApiClient({required this.baseUrl, required this.token, http.Client? client, this.headers = const {}})
       : _http = client ?? http.Client();
 
   final Uri baseUrl;
   final TokenProvider token;
   final http.Client _http;
+  /// Extra headers on every request, e.g. X-Nkwa-Tenant for the patient app.
+  final Map<String, String> headers;
 
   Future<Map<String, String>> _headers() async =>
-      {'Authorization': 'Bearer ${await token()}', 'Content-Type': 'application/json'};
+      {...headers, 'Authorization': 'Bearer ${await token()}', 'Content-Type': 'application/json'};
 
   Future<Result<ApiResponse>> get(String path, [Map<String, String>? query]) =>
       _send(() async => _http.get(baseUrl.resolve(path).replace(queryParameters: query), headers: await _headers()));
@@ -46,6 +48,20 @@ class ApiClient {
       return const Err(NetworkFailure());
     } on http.ClientException {
       // http wraps SocketException (io) and XHR errors (web) in ClientException.
+      return const Err(NetworkFailure());
+    }
+  }
+
+  /// GET returning a non-JSON body (CSV downloads).
+  Future<Result<String>> getRaw(String path) async {
+    try {
+      final res = await _http.get(baseUrl.resolve(path), headers: await _headers()).timeout(const Duration(seconds: 60));
+      if (res.statusCode == 401 || res.statusCode == 403) return const Err(AuthFailure());
+      if (res.statusCode >= 400) return Err(ValidationFailure('Request failed (${res.statusCode})'));
+      return Ok(res.body);
+    } on TimeoutException {
+      return const Err(NetworkFailure());
+    } on http.ClientException {
       return const Err(NetworkFailure());
     }
   }

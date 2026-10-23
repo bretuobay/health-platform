@@ -92,6 +92,14 @@ care plans/fluid charts, theatre.
 - Discharge workflow targeting ≤ 90 min: summary, final bill, pharmacy returns, all tracked on a discharge checklist.
 
 ## Phase 4: Visibility & patients (P1)
+
+**Status 2026-10-23: built and verified on Neon.** Management dashboard (PRD success metrics as met/missed tiles,
+operations, revenue, 3 trend charts with table view; palette validated for CVD/contrast in light + dark), DHIMS2
+OPD morbidity export (GHS age bands × sex), FHIR R4 read API (Patient/Encounter/Condition/Observation/
+MedicationRequest, audited), patient app (`apps/patient`: phone sign-in, family profiles on a shared phone, live
+queue, verified results, medicines, bills + MoMo). **Not done:** real phone OTP (dev token until Neon Auth/Better
+Auth phone OTP is wired), appointment booking (needs doctor schedules), scheduled report e-mails, FHIR write/
+SMART-on-FHIR auth, read replica for reporting.
 - Admin dashboards: occupancy, OPD wait times (straight from queue timestamps, i.e. the PRD's headline metric), revenue, leakage (orders without charges should be 0 by design), claim denial rate. Scheduled CSV/PDF reports, DHIMS2 monthly exports.
 - **Patient app** (`apps/patient`, Flutter, reusing `nkwa_core`/`nkwa_ui`): booking, live token tracking, results and prescriptions, MoMo bill payment, family profiles. Phone OTP via eco `apps/accounts`.
 - FHIR R4 read API (Patient, Encounter, Observation, MedicationRequest).

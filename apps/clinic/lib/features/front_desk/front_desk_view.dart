@@ -3,7 +3,6 @@ import 'package:nkwa_core/nkwa_core.dart';
 import 'package:nkwa_ui/nkwa_ui.dart';
 
 import '../../app/app_scope.dart';
-import '../../app/view_model_builder.dart';
 import 'front_desk_view_model.dart';
 import 'register_form.dart';
 

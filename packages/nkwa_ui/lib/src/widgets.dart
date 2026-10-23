@@ -82,13 +82,18 @@ class BrandLogo extends StatelessWidget {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       mark,
       const SizedBox(width: NkwaSpace.sm),
-      if (accent != null && name.endsWith(accent))
-        Text.rich(TextSpan(style: style, children: [
-          TextSpan(text: name.substring(0, name.length - accent.length)),
-          TextSpan(text: accent, style: TextStyle(color: p.primary)),
-        ]))
-      else
-        Text(name, style: style),
+      // The wordmark yields space in tight app bars; the mark never shrinks.
+      Flexible(
+        child: accent != null && name.endsWith(accent)
+            ? Text.rich(
+                TextSpan(style: style, children: [
+                  TextSpan(text: name.substring(0, name.length - accent.length)),
+                  TextSpan(text: accent, style: TextStyle(color: p.primary)),
+                ]),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis)
+            : Text(name, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
     ]);
   }
 }

@@ -56,3 +56,7 @@ jobs:
         working-directory: apps/clinic
       - run: flutter build web --release
         working-directory: apps/clinic
+      - run: flutter test
+        working-directory: apps/patient
+      - run: flutter build web --release
+        working-directory: apps/patient

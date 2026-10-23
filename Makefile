@@ -24,8 +24,16 @@ web: ## Run the clinic app on :8080 against the local API
 web-demo: ## Run the clinic app on :8080 with in-memory demo data
 	cd apps/clinic && flutter run -d web-server --web-port 8080 --web-hostname 0.0.0.0
 
+patient: ## Run the patient app on :8082 against the local API (PHONE=0244123456)
+	cd apps/patient && flutter run -d web-server --web-port 8082 --web-hostname 0.0.0.0 \
+	  --dart-define=API_URL=http://localhost:8081/
+
+patient-demo: ## Run the patient app on :8082 with demo data
+	cd apps/patient && flutter run -d web-server --web-port 8082 --web-hostname 0.0.0.0
+
 test: ## All tests + analysis (DB tests use TEST_DATABASE_URL from .env)
 	@$(ENV) cd apps/api && go vet ./... && go test ./...
 	flutter analyze
 	cd packages/nkwa_core && dart test
 	cd apps/clinic && flutter test
+	cd apps/patient && flutter test

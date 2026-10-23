@@ -220,7 +220,7 @@ class _Enc {
 typedef _Analyte = ({String id, String name, String? unit, List<String> choices, List<String> abnormal,
     double? lo, double? hi, double? critLo, double? critHi});
 
-class DemoOps implements LabRepository, PharmacyRepository, ClaimsRepository, IpdRepository {
+class DemoOps implements LabRepository, PharmacyRepository, ClaimsRepository, IpdRepository, ReportsRepository {
   DemoOps(this._clinic);
   final DemoClinic _clinic;
 
@@ -609,6 +609,46 @@ class DemoOps implements LabRepository, PharmacyRepository, ClaimsRepository, Ip
     _setBed(a.bed, BedStatus.cleaning);
     return Ok(Discharged(DateTime.now().difference(a.started ?? DateTime.now()).inMinutes));
   }
+
+  // Reports: deterministic history + today's live demo activity.
+  @override
+  Future<Result<DashboardData>> dashboard({int days = 7}) async {
+    final today = DateTime.now();
+    final start = DateTime(today.year, today.month, today.day).subtract(Duration(days: days - 1));
+    final encs = _clinic._encounters.values.toList();
+    int cashToday() => encs.fold(0, (t, e) => t + e.charges.where((c) => c.payer == Payer.cash).fold(0, (a, c) => a + c.amount.value));
+    int nhisToday() => encs.fold(0, (t, e) => t + e.charges.where((c) => c.payer == Payer.nhis).fold(0, (a, c) => a + c.amount.value));
+    int paidToday() => encs.fold(0, (t, e) => t + e.payments.fold(0, (a, p) => a + p.amount.value));
+    final ds = [
+      for (var i = 0; i < days; i++)
+        if (i == days - 1)
+          DayStat(start.add(Duration(days: i)), encs.where((e) => !e.enc.inpatient).length, _adm.length,
+              Pesewas(cashToday()), Pesewas(nhisToday()), Pesewas(paidToday()), medianWaitMin: 21)
+        else
+          DayStat(start.add(Duration(days: i)), 38 + (i * 7) % 19, 2 + i % 3, Pesewas(180000 + (i * 37000) % 90000),
+              Pesewas(240000 + (i * 53000) % 120000), Pesewas(160000 + (i * 29000) % 80000),
+              medianWaitMin: (start.add(Duration(days: i)).weekday == DateTime.sunday) ? null : 34.0 - i * 1.6),
+    ];
+    final b = _board();
+    int sumCash() => ds.fold(0, (t, d) => t + d.cash.value);
+    return Ok(DashboardData(start, today, const [
+      KpiTarget('opd_wait', 'Median OPD wait', 'min', 25, true, value: 23.5, met: true),
+      KpiTarget('discharge_time', 'Median discharge time', 'min', 90, true, value: 74, met: true),
+      KpiTarget('claim_denial', 'Claim denial rate', '%', 5, true, value: 6.8, met: false),
+      KpiTarget('leakage', 'Unbilled orders', '%', 1, true, value: 0, met: true),
+      KpiTarget('active_staff', 'Weekly active staff', '%', 90, false, value: 83.3, met: false),
+      KpiTarget('lab_tat', 'Median lab turnaround', 'min', 120, true, value: 96, met: true),
+      KpiTarget('alos', 'Average length of stay', 'days', 5, true),
+    ], b.occupied, b.inService, {
+      'registrations': 41, 'opdVisits': ds.fold(0, (t, d) => t + d.visits), 'admissions': ds.fold(0, (t, d) => t + d.admissions),
+      'labOrders': 118, 'criticalResults': 3, 'smsSent': 312,
+    }, Pesewas(sumCash()), Pesewas(ds.fold(0, (t, d) => t + d.nhis.value)), Pesewas(ds.fold(0, (t, d) => t + d.paid.value)),
+        const {'draft': 4, 'ready': 9, 'submitted': 22, 'accepted': 15, 'rejected': 2, 'paid': 11}, ds));
+  }
+
+  @override
+  Future<Result<String>> morbidityCsv(String period) async => Ok('facility,period,icd10,diagnosis,20-34 F,total\n'
+      'DEMO,$period,B54,Unspecified malaria,12,31\nDEMO,$period,J06.9,Acute upper respiratory infection,7,19\n');
 
   // Claims
   final _claimStatus = <String, ClaimStatus>{};

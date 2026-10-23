@@ -26,7 +26,7 @@ class StaffProfile {
   static const demo = StaffProfile('Demo User', 'admin', 'Asafo Hospital (demo)', {
     'patient:read', 'patient:write', 'queue:manage', 'encounter:read', 'encounter:write', 'billing:manage',
     'lab:read', 'lab:work', 'lab:verify', 'pharmacy:dispense', 'pharmacy:stock', 'claims:manage',
-    'ipd:admit', 'ipd:discharge', 'ipd:ward', 'ipd:mar', 'ipd:beds',
+    'ipd:admit', 'ipd:discharge', 'ipd:ward', 'ipd:mar', 'ipd:beds', 'reports:view',
   });
 }
 

@@ -9,6 +9,7 @@ Read first: [`docs/architecture.md`](docs/architecture.md): scope, bounded conte
 |---|---|
 | `apps/api` | Go API: `internal/<context>/{domain,service,postgres,http}.go` |
 | `apps/clinic` | Flutter staff app: MVVM (`*_view_model.dart` + `*_view.dart`) |
+| `apps/patient` | Flutter patient app: family profiles, live queue, results, medicines, MoMo bills |
 | `packages/nkwa_core` | Pure-Dart models, API client, repositories, validators |
 | `packages/nkwa_ui` | Flutter port of `@baobab-web/ui` (ecommerce-platform): same tokens, shell, components |
 | `db/migrations` | SQL schema with RLS tenant isolation and append-only audit |
@@ -23,6 +24,7 @@ make db-migrate db-seed       # safe to re-run; migrates dev + test branches
 make api                      # terminal 1: Go API on :8081
 make web                      # terminal 2: app on :8080, signed in as front desk
 AS=doctor-1 make web          # …or another role: front-desk-1, doctor-1, nurse-1, lab-1, lab-2, pharmacist-1, billing-1, admin-1
+make patient                  # patient app on :8082 (sign in with 0244123456, any 6 digits)
 make test
 ```
 

@@ -14,6 +14,7 @@ class AppScope extends InheritedWidget {
     required this.pharmacy,
     required this.claims,
     required this.ipd,
+    required this.reports,
     required this.profile,
     this.outbox,
     required this.facilityName,
@@ -29,6 +30,7 @@ class AppScope extends InheritedWidget {
   final PharmacyRepository pharmacy;
   final ClaimsRepository claims;
   final IpdRepository ipd;
+  final ReportsRepository reports;
   final StaffProfile profile;
   final OfflineOutbox? outbox; // null in demo mode
   final String facilityName;

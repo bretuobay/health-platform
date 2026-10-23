@@ -1,0 +1,17 @@
+name: nkwa_patient
+description: Nkwa Health patient app — queue position, results, medicines, bills and MoMo payment for the whole family.
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.27.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  nkwa_core: any
+  nkwa_ui: any
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

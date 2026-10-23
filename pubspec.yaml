@@ -6,5 +6,6 @@ workspace:
   - packages/nkwa_ui
   - packages/nkwa_core
   - apps/clinic
+  - apps/patient
 dev_dependencies:
   lints: ^5.0.0

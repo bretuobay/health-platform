@@ -13,6 +13,7 @@ import 'data/prefs_store.dart';
 import 'features/beds/bed_board_view.dart';
 import 'features/billing/billing_view.dart';
 import 'features/claims/claims_view.dart';
+import 'features/dashboard/dashboard_view.dart';
 import 'features/lab/lab_view.dart';
 import 'features/pharmacy/pharmacy_view.dart';
 import 'features/consult/consult_view.dart';
@@ -66,6 +67,7 @@ Future<void> main() async {
     pharmacy: api == null ? demoOps : HttpPharmacyRepository(api),
     claims: api == null ? demoOps : HttpClaimsRepository(api),
     ipd: api == null ? demoOps : HttpIpdRepository(api),
+    reports: api == null ? demoOps : HttpReportsRepository(api),
     profile: profile,
     facilityName: profile.facility,
     demo: demo,
@@ -90,6 +92,7 @@ GoRouter buildRouter(StaffProfile profile) {
         routes: [
           GoRoute(path: '/front-desk', pageBuilder: (_, __) => const NoTransitionPage(child: FrontDeskView())),
           GoRoute(path: '/worklist', pageBuilder: (_, __) => const NoTransitionPage(child: WorklistView())),
+          GoRoute(path: '/dashboard', pageBuilder: (_, __) => const NoTransitionPage(child: DashboardView())),
           GoRoute(path: '/beds', pageBuilder: (_, __) => const NoTransitionPage(child: BedBoardView())),
           GoRoute(path: '/ward', pageBuilder: (_, __) => const NoTransitionPage(child: WardRoundView())),
           GoRoute(

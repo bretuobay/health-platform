@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:nkwa_ui/nkwa_ui.dart';
 
 import '../../app/app_scope.dart';
-import '../../app/view_model_builder.dart';
 import 'ward_view_models.dart';
 
 class WardRoundView extends StatelessWidget {

@@ -24,12 +24,16 @@ class BaobabPalette {
     required this.danger,
     required this.dangerSubtle,
     required this.onStatus,
+    required this.series,
   });
 
   final Color background, surface, foreground, muted, mutedForeground, border;
   final Color primary, primaryForeground, primarySubtle;
   final Color info, infoSubtle, success, successSubtle, warning, warningSubtle, danger, dangerSubtle;
   final Color onStatus; // --ui-*-foreground for filled status colours
+  /// Categorical chart colours, fixed order (validated with the dataviz
+  /// validator against this palette's background: CVD ΔE ≥ 26, contrast ≥ 3:1).
+  final List<Color> series;
 
   static const light = BaobabPalette(
     background: Color(0xFFFFFFFF),
@@ -50,6 +54,7 @@ class BaobabPalette {
     danger: Color(0xFFDC2626),
     dangerSubtle: Color(0xFFFEF2F2),
     onStatus: Color(0xFFFFFFFF),
+    series: [Color(0xFF2563EB), Color(0xFFEB6834)],
   );
 
   static const dark = BaobabPalette(
@@ -71,6 +76,7 @@ class BaobabPalette {
     danger: Color(0xFFF87171),
     dangerSubtle: Color(0xFF3B1111),
     onStatus: Color(0xFF111827),
+    series: [Color(0xFF3987E5), Color(0xFFD95926)],
   );
 }
 

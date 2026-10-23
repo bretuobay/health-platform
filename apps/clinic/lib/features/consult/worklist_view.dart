@@ -4,7 +4,6 @@ import 'package:nkwa_core/nkwa_core.dart';
 import 'package:nkwa_ui/nkwa_ui.dart';
 
 import '../../app/app_scope.dart';
-import '../../app/view_model_builder.dart';
 import '../queue/queue_board_view_model.dart';
 
 /// Clinician's view of the same queue: call next, start, finish, no-show.
