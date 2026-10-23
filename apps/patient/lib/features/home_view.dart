@@ -24,11 +24,8 @@ class _HomeViewState extends State<HomeView> {
     final p = s.current!;
     return ViewModelBuilder<HomeViewModel>(
       key: ValueKey(p.id), // a new ViewModel per profile
-      create: (_) => HomeViewModel(s.portal!, p),
+      create: (_) => HomeViewModel(s.portal!, p)..load(),
       builder: (context, vm) {
-        if (vm.takeToast() case final t?) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t))));
-        }
         final pages = [_QueueTab(vm), _ResultsTab(vm), _MedicinesTab(vm), _BillsTab(vm, s.phone)];
         return Scaffold(
           appBar: AppBar(
@@ -65,7 +62,7 @@ class _HomeViewState extends State<HomeView> {
               IconButton(onPressed: s.signOut, icon: const Icon(Icons.logout), tooltip: 'Sign out'),
             ],
           ),
-          body: !vm.loaded
+          body: !vm.state.loaded
               ? const Center(child: CircularProgressIndicator())
               : RefreshIndicator(onRefresh: vm.refresh, child: pages[tab]),
           bottomNavigationBar: NavigationBar(
@@ -74,7 +71,7 @@ class _HomeViewState extends State<HomeView> {
             destinations: [
               const NavigationDestination(icon: Icon(Icons.confirmation_number_outlined), label: 'Queue'),
               NavigationDestination(
-                icon: Badge(isLabelVisible: vm.results.any((r) => r.anyAbnormal), child: const Icon(Icons.science_outlined)),
+                icon: Badge(isLabelVisible: vm.state.results.any((r) => r.anyAbnormal), child: const Icon(Icons.science_outlined)),
                 label: 'Results'),
               const NavigationDestination(icon: Icon(Icons.medication_outlined), label: 'Medicines'),
               NavigationDestination(
@@ -98,7 +95,7 @@ class _QueueTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final q = vm.queue;
+    final q = vm.state.queue;
     final t = Theme.of(context).textTheme;
     if (q == null || !q.active) {
       return _page(context, 'Queue', [
@@ -153,10 +150,10 @@ class _ResultsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return _page(context, 'Results', [
-      if (vm.results.isEmpty)
+      if (vm.state.results.isEmpty)
         const Card(child: EmptyState(icon: Icons.science_outlined, title: 'No results yet',
             message: 'Results appear here once the laboratory has checked them.')),
-      for (final r in vm.results)
+      for (final r in vm.state.results)
         Padding(
           padding: const EdgeInsets.only(bottom: NkwaSpace.sm),
           child: Card(
@@ -201,8 +198,8 @@ class _MedicinesTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _page(context, 'Medicines', [
-        if (vm.medicines.isEmpty) const Card(child: EmptyState(icon: Icons.medication_outlined, title: 'No medicines')),
-        for (final m in vm.medicines)
+        if (vm.state.medicines.isEmpty) const Card(child: EmptyState(icon: Icons.medication_outlined, title: 'No medicines')),
+        for (final m in vm.state.medicines)
           Card(
             margin: const EdgeInsets.only(bottom: NkwaSpace.sm),
             child: ListTile(
@@ -240,9 +237,9 @@ class _BillsTabState extends State<_BillsTab> {
     final vm = widget.vm;
     final t = Theme.of(context).textTheme;
     return _page(context, 'Bills', [
-      if (vm.bills.isEmpty) const Card(child: EmptyState(icon: Icons.receipt_long_outlined, title: 'No bills')),
-      if (vm.failure case final f?) Text(f.message, style: TextStyle(color: context.ui.danger)),
-      for (final b in vm.bills)
+      if (vm.state.bills.isEmpty) const Card(child: EmptyState(icon: Icons.receipt_long_outlined, title: 'No bills')),
+      if (vm.state.failure case final f?) Text(f.message, style: TextStyle(color: context.ui.danger)),
+      for (final b in vm.state.bills)
         Card(
           margin: const EdgeInsets.only(bottom: NkwaSpace.sm),
           child: Padding(
@@ -271,8 +268,13 @@ class _BillsTabState extends State<_BillsTab> {
                     decoration: const InputDecoration(labelText: 'Mobile money number')),
                 const SizedBox(height: NkwaSpace.sm),
                 FilledButton.icon(
-                  onPressed: vm.paying != null ? null : () => vm.pay(b, _momo.text),
-                  icon: vm.paying == b.encounterId
+                  onPressed: vm.state.paying != null ? null : () async {
+                    final message = await vm.pay(b, _momo.text);
+                    if (message != null && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+                    }
+                  },
+                  icon: vm.state.paying == b.encounterId
                       ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.phone_android),
                   label: Text('Pay ${b.balance.cedis} with MoMo'),

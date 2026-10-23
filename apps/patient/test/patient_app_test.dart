@@ -26,13 +26,13 @@ void main() {
     final child = (await portal.profiles() as Ok<List<Profile>>).value[1];
     final vm = HomeViewModel(portal, child, pollEvery: const Duration(hours: 1));
     await vm.refresh();
-    final before = vm.queue!.position!;
+    final before = vm.state.queue!.position!;
     await vm.refresh();
-    expect(vm.queue!.position!, lessThan(before));
+    expect(vm.state.queue!.position!, lessThan(before));
     expect(vm.owed.value, 12000);
-    await vm.pay(vm.bills.single, '0201234567');
+    final message = await vm.pay(vm.state.bills.single, '0201234567');
     expect(vm.owed.value, 0);
-    expect(vm.takeToast(), contains('Paid'));
+    expect(message, contains('Paid'));
     vm.dispose();
   });
 
