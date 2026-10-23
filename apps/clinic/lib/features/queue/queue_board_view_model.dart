@@ -4,16 +4,27 @@ import 'package:flutter/foundation.dart';
 import 'package:nkwa_core/nkwa_core.dart';
 
 final class QueueBoardState {
-  QueueBoardState({this.servicePoint = 'OPD-GEN', this.board, this.lastCalled});
+  QueueBoardState({
+    this.servicePoint = 'OPD-GEN',
+    this.board,
+    this.lastCalled,
+  });
 
   final String servicePoint;
   final QueueBoard? board;
   final String? lastCalled;
 
-  QueueBoardState copyWith({String? servicePoint, QueueBoard? board, String? lastCalled, bool clearBoard = false, bool clearLastCalled = false}) => QueueBoardState(
+  QueueBoardState copyWith({
+    String? servicePoint,
+    QueueBoard? board,
+    String? lastCalled,
+    bool clearBoard = false,
+    bool clearLastCalled = false,
+  }) => QueueBoardState(
     servicePoint: servicePoint ?? this.servicePoint,
     board: clearBoard ? null : board ?? this.board,
-    lastCalled: clearLastCalled ? null : lastCalled ?? this.lastCalled);
+    lastCalled: clearLastCalled ? null : lastCalled ?? this.lastCalled,
+  );
 }
 
 /// Live board for one service point. Shared by the TV display and the
