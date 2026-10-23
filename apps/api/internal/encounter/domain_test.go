@@ -69,3 +69,18 @@ func TestCanClose(t *testing.T) {
 		t.Error("closing twice must fail")
 	}
 }
+
+func TestCheckInteractions(t *testing.T) {
+	cipro := CatalogItem{Kind: KindDrug, Name: "Ciprofloxacin", Ingredient: "ciprofloxacin"}
+	found := []Interaction{{With: "Ibuprofen 400mg", Severity: "moderate", Note: "seizure risk"}}
+	var ie *InteractionError
+	if err := CheckInteractions(cipro, found, ""); !errors.As(err, &ie) || len(ie.Interactions) != 1 {
+		t.Fatalf("interaction must block: %v", err)
+	}
+	if err := CheckInteractions(cipro, found, "Short course, monitored"); err != nil {
+		t.Fatal("acknowledged interaction must pass")
+	}
+	if err := CheckInteractions(cipro, nil, ""); err != nil {
+		t.Fatal("no interactions")
+	}
+}

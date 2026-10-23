@@ -143,3 +143,16 @@ func (r *Relay) Drain(ctx context.Context) error {
 		}
 	}
 }
+
+// Fanout runs several consumers of one event type in the same transaction,
+// in order. Each must be idempotent on its own.
+func Fanout(hs ...Handler) Handler {
+	return func(ctx context.Context, tx pgx.Tx, e Event) error {
+		for _, h := range hs {
+			if err := h(ctx, tx, e); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}

@@ -16,9 +16,12 @@ import (
 	"github.com/go-chi/cors"
 
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/billing"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/claims"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/encounter"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/lab"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/notify"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/patient"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/pharmacy"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/auth"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/db"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/outbox"
@@ -66,6 +69,9 @@ func run() error {
 	encounters := encounter.NewService(encounter.PostgresUoW{Pool: pool}, time.Now)
 	bills := &billing.Service{Pool: pool, Provider: newPaymentProvider()}
 	notifier := &notify.Notifier{Sender: newSMSSender()}
+	labs := &lab.Service{Pool: pool, Now: time.Now}
+	pharm := &pharmacy.Service{Pool: pool, Now: time.Now}
+	claimSvc := &claims.Service{Pool: pool}
 
 	// Outbox relay: encounter.order_placed → billing charge. Woken by NOTIFY, polls as fallback.
 	outboxWake := db.NewListener()
@@ -74,7 +80,9 @@ func run() error {
 	relay := &outbox.Relay{Pool: pool, Wake: wake, Interval: 5 * time.Second,
 		Handlers: map[string]outbox.Handler{
 			encounter.EventOrderPlaced:    billing.HandleOrderPlaced,
-			encounter.EventClosed:         queue.HandleEncounterClosed,
+			encounter.EventClosed:         outbox.Fanout(queue.HandleEncounterClosed, claims.HandleEncounterClosed),
+			lab.EventCritical:             notifier.CriticalResult,
+			lab.EventVerified:             notifier.ResultsVerified,
 			queue.EventTokenIssued:        notifier.TokenIssued,
 			queue.EventTokenCalled:        notifier.TokenCalled,
 			billing.EventPaymentSucceeded: notifier.PaymentSucceeded,
@@ -93,6 +101,9 @@ func run() error {
 		r.Route("/encounters", encounter.Routes(encounters))
 		r.Route("/reference", encounter.ReferenceRoutes(encounters))
 		r.Route("/billing", billing.Routes(bills))
+		r.Route("/lab", lab.Routes(labs))
+		r.Route("/pharmacy", pharmacy.Routes(pharm))
+		r.Route("/claims", claims.Routes(claimSvc))
 	})
 	if secret := os.Getenv("PAYSTACK_SECRET_KEY"); secret != "" {
 		r.Post("/webhooks/paystack", billing.PaystackWebhook(bills, secret))

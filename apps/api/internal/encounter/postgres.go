@@ -139,13 +139,28 @@ func (s pgStore) ItemByCode(ctx context.Context, code string) (CatalogItem, bool
 	return i, err == nil, err
 }
 
+func (s pgStore) Interactions(ctx context.Context, id ID, ingredient string) ([]Interaction, error) {
+	rows, err := s.tx.Query(ctx, `select i.name, di.severity, di.note
+		from orders o join catalog_items i on i.id = o.item_id
+		join drug_interactions di on (di.ingredient_a = least(i.ingredient, $2) and di.ingredient_b = greatest(i.ingredient, $2))
+		where o.encounter_id = $1 and o.kind = 'drug' and o.status <> 'cancelled' and i.ingredient <> $2`, id, ingredient)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Interaction, error) {
+		var x Interaction
+		err := r.Scan(&x.With, &x.Severity, &x.Note)
+		return x, err
+	})
+}
+
 func (s pgStore) InsertOrder(ctx context.Context, e Encounter, o Order) (Order, error) {
 	p, _ := tenant.From(ctx)
 	err := s.tx.QueryRow(ctx, `insert into orders (tenant_id, encounter_id, patient_id, item_id, kind, quantity,
-		instructions, status, allergy_override_reason, ordered_by, ordered_at)
-		values ($1,$2,$3,$4,$5,$6,nullif($7,''),$8,nullif($9,''),$10,$11) returning id`,
+		instructions, status, allergy_override_reason, interaction_override_reason, ordered_by, ordered_at)
+		values ($1,$2,$3,$4,$5,$6,nullif($7,''),$8,nullif($9,''),nullif($12,''),$10,$11) returning id`,
 		p.TenantID, e.ID, e.PatientID, o.Item.ID, o.Item.Kind, o.Quantity, o.Instructions, o.Status,
-		o.OverrideReason, o.OrderedBy, o.OrderedAt).Scan(&o.ID)
+		o.OverrideReason, o.OrderedBy, o.OrderedAt, o.InteractionOverride).Scan(&o.ID)
 	return o, err
 }
 
@@ -191,13 +206,34 @@ func (s pgStore) Summary(ctx context.Context, id ID) (Summary, error) {
 	if err != nil {
 		return out, err
 	}
-	out.Orders, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) {
+	if out.Orders, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) {
 		var o Order
 		err := r.Scan(&o.ID, &o.Item.ID, &o.Item.Kind, &o.Item.Code, &o.Item.Name, &o.Item.Ingredient, &o.Item.Unit,
 			&o.Quantity, &o.Instructions, &o.Status, &o.OverrideReason, &o.OrderedBy, &o.OrderedAt)
 		return o, err
-	})
-	return out, err
+	}); err != nil {
+		return out, err
+	}
+	// Verified lab results only: unverified values must not drive treatment.
+	for i, o := range out.Orders {
+		if o.Item.Kind != KindLab || o.Status != "completed" {
+			continue
+		}
+		rows, err := s.tx.Query(ctx, `select a.name, coalesce(r.value_num::text, r.value_text, ''), coalesce(a.unit, ''), r.flag,
+			case when a.ref_low is not null then a.ref_low::text || '–' || a.ref_high::text else '' end
+			from lab_results r join lab_analytes a on a.id = r.analyte_id where r.order_id = $1 order by a.sort`, o.ID)
+		if err != nil {
+			return out, err
+		}
+		if out.Orders[i].Results, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (ResultView, error) {
+			var v ResultView
+			err := r.Scan(&v.Name, &v.Value, &v.Unit, &v.Flag, &v.RefRange)
+			return v, err
+		}); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
 }
 
 func (s pgStore) diagnoses(ctx context.Context, encounterID string) ([]Diagnosis, error) {

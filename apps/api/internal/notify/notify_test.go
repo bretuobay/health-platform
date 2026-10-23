@@ -29,6 +29,8 @@ func TestSMSFitsOneSegment(t *testing.T) {
 		TokenIssuedText(long, "A-003", "OPD-GEN", 40, 200),
 		TokenCalledText(long, "A-003", "Room 12"),
 		ReceiptText(long, 1234567, "momo", "NKW-0123456789abcdef"),
+		ResultsReadyText(long, "Full blood count"),
+		CriticalText("Abenaaaaaaaaaaaaaaa M.", "NKW-2026-000001", "Haemoglobin", "5.8", "g/dL"),
 	} {
 		if n := utf8.RuneCountInString(s); n > maxSMS {
 			t.Errorf("%d chars > %d: %q", n, maxSMS, s)

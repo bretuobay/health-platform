@@ -66,18 +66,31 @@ func itemToDTO(i CatalogItem) itemDTO {
 	return itemDTO{i.ID, i.Kind, i.Code, i.Name, i.Ingredient, i.Unit}
 }
 
+type resultDTO struct {
+	Name     string `json:"name"`
+	Value    string `json:"value"`
+	Unit     string `json:"unit,omitempty"`
+	Flag     string `json:"flag"`
+	RefRange string `json:"refRange,omitempty"`
+}
+
 type orderDTO struct {
-	ID             string  `json:"id"`
-	Item           itemDTO `json:"item"`
-	Quantity       int     `json:"quantity"`
-	Instructions   string  `json:"instructions,omitempty"`
-	Status         string  `json:"status"`
-	OverrideReason string  `json:"overrideReason,omitempty"`
-	OrderedAt      string  `json:"orderedAt"`
+	ID             string      `json:"id"`
+	Results        []resultDTO `json:"results,omitempty"`
+	Item           itemDTO     `json:"item"`
+	Quantity       int         `json:"quantity"`
+	Instructions   string      `json:"instructions,omitempty"`
+	Status         string      `json:"status"`
+	OverrideReason string      `json:"overrideReason,omitempty"`
+	OrderedAt      string      `json:"orderedAt"`
 }
 
 func orderToDTO(o Order) orderDTO {
-	return orderDTO{o.ID, itemToDTO(o.Item), o.Quantity, o.Instructions, o.Status, o.OverrideReason,
+	var rs []resultDTO
+	for _, r := range o.Results {
+		rs = append(rs, resultDTO{r.Name, r.Value, r.Unit, r.Flag, r.RefRange})
+	}
+	return orderDTO{o.ID, rs, itemToDTO(o.Item), o.Quantity, o.Instructions, o.Status, o.OverrideReason,
 		o.OrderedAt.Format(time.RFC3339)}
 }
 
@@ -214,16 +227,30 @@ func Routes(svc *Service) func(chi.Router) {
 		})
 		r.With(write).Post("/{id}/orders", func(w http.ResponseWriter, req *http.Request) {
 			var body struct {
-				ItemID         string `json:"itemId"`
-				Quantity       int    `json:"quantity"`
-				Instructions   string `json:"instructions"`
-				OverrideReason string `json:"overrideReason"`
+				ItemID              string `json:"itemId"`
+				Quantity            int    `json:"quantity"`
+				Instructions        string `json:"instructions"`
+				OverrideReason      string `json:"overrideReason"`
+				InteractionOverride string `json:"interactionOverride"`
 			}
 			if !httpx.Decode(w, req, &body) {
 				return
 			}
 			o, err := svc.PlaceOrder(req.Context(), ID(chi.URLParam(req, "id")),
-				OrderCmd{body.ItemID, body.Quantity, body.Instructions, body.OverrideReason})
+				OrderCmd{body.ItemID, body.Quantity, body.Instructions, body.OverrideReason, body.InteractionOverride})
+			if x, ok := IsInteraction(err); ok {
+				type dto struct {
+					With     string `json:"with"`
+					Severity string `json:"severity"`
+					Note     string `json:"note"`
+				}
+				is := make([]dto, len(x.Interactions))
+				for i, it := range x.Interactions {
+					is[i] = dto{it.With, it.Severity, it.Note}
+				}
+				httpx.JSON(w, http.StatusConflict, map[string]any{"error": x.Error(), "interactions": is})
+				return
+			}
 			if a, ok := IsAllergy(err); ok {
 				httpx.JSON(w, http.StatusConflict, map[string]any{"error": a.Error(), "allergy": a.Substance})
 				return

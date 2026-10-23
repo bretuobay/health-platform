@@ -44,3 +44,13 @@ func As(t *testing.T, pool *db.Pool, p tenant.Principal) context.Context {
 	}
 	return tenant.With(ctx, p)
 }
+
+// AsStaff acts as a specific seeded staff member (by idp_subject), e.g. to
+// test four-eyes rules that need two different people.
+func AsStaff(t *testing.T, pool *db.Pool, p tenant.Principal, subject string) context.Context {
+	t.Helper()
+	if err := pool.QueryRow(context.Background(), `select id from staff where idp_subject = $1`, subject).Scan(&p.StaffID); err != nil {
+		t.Fatalf("resolve staff %s: %v", subject, err)
+	}
+	return tenant.With(context.Background(), p)
+}

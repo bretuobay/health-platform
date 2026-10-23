@@ -24,6 +24,12 @@ const (
 	PermEncounterRead  Permission = "encounter:read"
 	PermEncounterWrite Permission = "encounter:write"
 	PermBillingManage  Permission = "billing:manage"
+	PermLabRead        Permission = "lab:read"
+	PermLabWork        Permission = "lab:work"
+	PermLabVerify      Permission = "lab:verify"
+	PermDispense       Permission = "pharmacy:dispense"
+	PermStock          Permission = "pharmacy:stock"
+	PermClaims         Permission = "claims:manage"
 )
 
 type Principal struct {

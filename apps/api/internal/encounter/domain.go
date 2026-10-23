@@ -160,15 +160,22 @@ type CatalogItem struct {
 	Unit       string
 }
 
+// ResultView is a verified lab value as the clinician sees it (read model of the lab context).
+type ResultView struct {
+	Name, Value, Unit, Flag, RefRange string
+}
+
 type Order struct {
-	ID             string
-	Item           CatalogItem
-	Quantity       int
-	Instructions   string
-	Status         string
-	OverrideReason string
-	OrderedBy      string
-	OrderedAt      time.Time
+	ID                  string
+	Results             []ResultView // lab orders, once verified
+	Item                CatalogItem
+	Quantity            int
+	Instructions        string
+	Status              string
+	OverrideReason      string
+	InteractionOverride string
+	OrderedBy           string
+	OrderedAt           time.Time
 }
 
 // AllergyError blocks a prescription that matches a recorded allergy.
@@ -191,6 +198,29 @@ func CheckAllergy(item CatalogItem, allergies []string, overrideReason string) e
 		}
 	}
 	return nil
+}
+
+// Interaction is a known pair between the new drug and one already prescribed.
+type Interaction struct {
+	With, Severity, Note string
+}
+
+// InteractionError blocks a prescription until the clinician acknowledges it.
+type InteractionError struct {
+	Item         string
+	Interactions []Interaction
+}
+
+func (e *InteractionError) Error() string {
+	return fmt.Sprintf("%s interacts with %d prescribed drug(s)", e.Item, len(e.Interactions))
+}
+
+// CheckInteractions decides whether known interactions block the order.
+func CheckInteractions(item CatalogItem, found []Interaction, overrideReason string) error {
+	if item.Kind != KindDrug || len(found) == 0 || strings.TrimSpace(overrideReason) != "" {
+		return nil
+	}
+	return &InteractionError{Item: item.Name, Interactions: found}
 }
 
 // OrderPlaced is the outbox payload billing consumes. Treat it as a public contract.

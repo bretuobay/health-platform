@@ -34,6 +34,9 @@ type Store interface {
 	AddDiagnosis(ctx context.Context, id ID, code string, primary bool) error
 	Item(ctx context.Context, itemID string) (CatalogItem, error)
 	ItemByCode(ctx context.Context, code string) (CatalogItem, bool, error)
+	// Interactions returns known interactions between ingredient and the drugs
+	// already ordered (and not cancelled) in this encounter.
+	Interactions(ctx context.Context, id ID, ingredient string) ([]Interaction, error)
 	InsertOrder(ctx context.Context, e Encounter, o Order) (Order, error)
 	Summary(ctx context.Context, id ID) (Summary, error)
 	History(ctx context.Context, patientID string, limit int) ([]HistoryEntry, error)
@@ -133,10 +136,11 @@ func (s *Service) AddDiagnosis(ctx context.Context, id ID, code string, primary 
 }
 
 type OrderCmd struct {
-	ItemID         string
-	Quantity       int
-	Instructions   string
-	OverrideReason string
+	ItemID              string
+	Quantity            int
+	Instructions        string
+	OverrideReason      string // allergy override
+	InteractionOverride string // interaction acknowledgement
 }
 
 func (s *Service) PlaceOrder(ctx context.Context, id ID, c OrderCmd) (Order, error) {
@@ -153,8 +157,17 @@ func (s *Service) PlaceOrder(ctx context.Context, id ID, c OrderCmd) (Order, err
 		if err != nil {
 			return err
 		}
+		if item.Kind == KindDrug && item.Ingredient != "" {
+			found, err := st.Interactions(ctx, id, item.Ingredient)
+			if err != nil {
+				return err
+			}
+			if err := CheckInteractions(item, found, c.InteractionOverride); err != nil {
+				return err
+			}
+		}
 		out, err = s.placeOrder(ctx, st, e, Order{Item: item, Quantity: c.Quantity, Instructions: c.Instructions,
-			OverrideReason: c.OverrideReason}, allergies)
+			OverrideReason: c.OverrideReason, InteractionOverride: c.InteractionOverride}, allergies)
 		return err
 	})
 	return out, err
@@ -177,8 +190,16 @@ func (s *Service) placeOrder(ctx context.Context, st Store, e Encounter, o Order
 		return Order{}, err
 	}
 	if o.OverrideReason != "" {
-		return out, st.Audit(ctx, audit.Event{Action: audit.ActionUpdate, Resource: "allergy_override",
-			SubjectID: e.PatientID, Reason: o.OverrideReason, Meta: map[string]any{"order_id": out.ID}})
+		if err := st.Audit(ctx, audit.Event{Action: audit.ActionUpdate, Resource: "allergy_override",
+			SubjectID: e.PatientID, Reason: o.OverrideReason, Meta: map[string]any{"order_id": out.ID}}); err != nil {
+			return Order{}, err
+		}
+	}
+	if o.InteractionOverride != "" {
+		if err := st.Audit(ctx, audit.Event{Action: audit.ActionUpdate, Resource: "interaction_override",
+			SubjectID: e.PatientID, Reason: o.InteractionOverride, Meta: map[string]any{"order_id": out.ID}}); err != nil {
+			return Order{}, err
+		}
 	}
 	return out, nil
 }
@@ -273,6 +294,12 @@ func (s *Service) Catalog(ctx context.Context, kind OrderKind, q string) ([]Cata
 		return err
 	})
 	return out, err
+}
+
+// IsInteraction reports whether err is an interaction block.
+func IsInteraction(err error) (*InteractionError, bool) {
+	var i *InteractionError
+	return i, errors.As(err, &i)
 }
 
 // IsAllergy reports whether err is an allergy block (for transport mapping).

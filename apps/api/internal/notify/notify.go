@@ -67,6 +67,16 @@ func ReceiptText(hospital string, pesewas int64, method, ref string) string {
 		hospital, pesewas/100, pesewas%100, m, r))
 }
 
+func ResultsReadyText(hospital, test string) string {
+	return clip(fmt.Sprintf("%s: Your %s result is ready. Your doctor will review it with you at your next visit.", hospital, test))
+}
+
+// CriticalText goes to the ordering clinician. It names the patient by first
+// name + initial and MRN only: SMS is not a secure channel.
+func CriticalText(patient, mrn, analyte, value, unit string) string {
+	return clip(fmt.Sprintf("CRITICAL LAB RESULT: %s (%s) %s %s %s. Please review now.", patient, mrn, analyte, value, unit))
+}
+
 // ── Port + adapters ───────────────────────────────────────────────────────
 
 type Sender interface {
@@ -154,7 +164,7 @@ func (n *Notifier) send(ctx context.Context, tx pgx.Tx, e outbox.Event, kind str
 		ref = sref
 	}
 	_, err := tx.Exec(ctx, `insert into sms_messages (tenant_id, patient_id, to_phone, kind, body, source_event, provider,
-		provider_ref, status, error) values ($1,$2,$3,$4,$5,$6,$7,nullif($8,''),$9,nullif($10,''))`,
+		provider_ref, status, error) values ($1,nullif($2,'')::uuid,$3,$4,$5,$6,$7,nullif($8,''),$9,nullif($10,''))`,
 		e.TenantID, r.patientID, r.phone, kind, body, e.ID, n.Sender.Name(), ref, status, errMsg)
 	return err
 }
@@ -211,4 +221,44 @@ func (n *Notifier) PaymentSucceeded(ctx context.Context, tx pgx.Tx, e outbox.Eve
 		return err
 	}
 	return n.send(ctx, tx, e, "payment_receipt", r, ReceiptText(r.hospital, ev.Amount, ev.Method, ev.Reference))
+}
+
+func (n *Notifier) ResultsVerified(ctx context.Context, tx pgx.Tx, e outbox.Event) error {
+	var ev struct {
+		PatientID string `json:"patientId"`
+		Test      string `json:"test"`
+	}
+	if err := json.Unmarshal(e.Payload, &ev); err != nil {
+		return err
+	}
+	r, err := lookup(ctx, tx, ev.PatientID)
+	if err != nil {
+		return err
+	}
+	return n.send(ctx, tx, e, "results_ready", r, ResultsReadyText(r.hospital, ev.Test))
+}
+
+func (n *Notifier) CriticalResult(ctx context.Context, tx pgx.Tx, e outbox.Event) error {
+	var ev struct {
+		PatientID string `json:"patientId"`
+		OrderedBy string `json:"orderedBy"`
+		Analyte   string `json:"analyte"`
+		Value     string `json:"value"`
+		Unit      string `json:"unit"`
+	}
+	if err := json.Unmarshal(e.Payload, &ev); err != nil {
+		return err
+	}
+	var name, mrn string
+	var phone *string
+	if err := tx.QueryRow(ctx, `select p.given_name || ' ' || left(p.family_name, 1) || '.', p.mrn, s.phone
+		from patients p, staff s where p.id = $1 and s.id = $2`, ev.PatientID, ev.OrderedBy).Scan(&name, &mrn, &phone); err != nil {
+		return err
+	}
+	if phone == nil {
+		slog.Warn("critical result: ordering clinician has no phone", "staff", ev.OrderedBy)
+		return nil // the worklist still shows it in red; never block the relay
+	}
+	r := recipient{phone: *phone} // staff recipient: no patient_id, no opt-out
+	return n.send(ctx, tx, e, "critical_result", r, CriticalText(name, mrn, ev.Analyte, ev.Value, ev.Unit))
 }
