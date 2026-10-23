@@ -2,7 +2,19 @@ import 'package:flutter/foundation.dart';
 import 'package:nkwa_core/nkwa_core.dart';
 
 final class BillingState {
-  BillingState({List<BillRow> rows = const [], this.showSettled = false, this.selected, this.bill, this.patient, this.failure, this.busy = false, this.method = PaymentMethod.cash, this.momoPhone = '', this.lastPayment, this.lastMessage = ''}) : rows = List.unmodifiable(rows);
+  BillingState({
+    List<BillRow> rows = const [],
+    this.showSettled = false,
+    this.selected,
+    this.bill,
+    this.patient,
+    this.failure,
+    this.busy = false,
+    this.method = PaymentMethod.cash,
+    this.momoPhone = '',
+    this.lastPayment,
+    this.lastMessage = '',
+  }) : rows = List.unmodifiable(rows);
 
   final List<BillRow> rows;
   final bool showSettled;
@@ -16,7 +28,24 @@ final class BillingState {
   final PaymentRecord? lastPayment;
   final String lastMessage;
 
-  BillingState copyWith({List<BillRow>? rows, bool? showSettled, BillRow? selected, Bill? bill, Patient? patient, Failure? failure, bool? busy, PaymentMethod? method, String? momoPhone, PaymentRecord? lastPayment, String? lastMessage, bool clearSelected = false, bool clearBill = false, bool clearPatient = false, bool clearFailure = false, bool clearLastPayment = false}) => BillingState(
+  BillingState copyWith({
+    List<BillRow>? rows,
+    bool? showSettled,
+    BillRow? selected,
+    Bill? bill,
+    Patient? patient,
+    Failure? failure,
+    bool? busy,
+    PaymentMethod? method,
+    String? momoPhone,
+    PaymentRecord? lastPayment,
+    String? lastMessage,
+    bool clearSelected = false,
+    bool clearBill = false,
+    bool clearPatient = false,
+    bool clearFailure = false,
+    bool clearLastPayment = false,
+  }) => BillingState(
     rows: rows ?? this.rows,
     showSettled: showSettled ?? this.showSettled,
     selected: clearSelected ? null : selected ?? this.selected,
@@ -27,7 +56,8 @@ final class BillingState {
     method: method ?? this.method,
     momoPhone: momoPhone ?? this.momoPhone,
     lastPayment: clearLastPayment ? null : lastPayment ?? this.lastPayment,
-    lastMessage: lastMessage ?? this.lastMessage);
+    lastMessage: lastMessage ?? this.lastMessage,
+  );
 }
 
 /// Billing desk: today's encounters → one bill → take payment (cash or MoMo).
