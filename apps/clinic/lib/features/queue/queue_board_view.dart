@@ -80,11 +80,11 @@ class _NowServing extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: NkwaSpace.sm),
               padding: const EdgeInsets.symmetric(horizontal: NkwaSpace.md, vertical: NkwaSpace.sm),
               decoration: BoxDecoration(
-                color: t.number == highlight ? NkwaColors.warningBright : scheme.onPrimary.withValues(alpha: .08),
+                color: t.number == highlight ? context.ui.warning : scheme.onPrimary.withValues(alpha: .08),
                 borderRadius: BorderRadius.circular(NkwaRadius.lg),
               ),
               child: DefaultTextStyle.merge(
-                style: TextStyle(color: t.number == highlight ? NkwaColors.ink : scheme.onPrimary),
+                style: TextStyle(color: t.number == highlight ? context.ui.onStatus : scheme.onPrimary),
                 child: Row(children: [
                   Text(t.number, style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w800,
                       fontFeatures: [FontFeature.tabularFigures()])),

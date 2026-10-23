@@ -19,7 +19,7 @@ apps/
   clinic/         Flutter: staff app (desktop/tablet/mobile; one app, role-based shells)
   patient/        Flutter: patient app (P1; shares packages)
 packages/
-  nkwa_ui/        Flutter design system (Baobab tokens, Atkinson Hyperlegible)
+  nkwa_ui/        Flutter port of @baobab-web/ui (ecommerce-platform/packages/ui): tokens, shell, Badge, BrandLogo
   nkwa_core/      Flutter domain models + API client + offline outbox (pure Dart)
 db/migrations/    SQL migrations: one source of truth for the schema
 infra/            Terraform (Cloud Run, Pub/Sub, Secret Manager, Artifact Registry)

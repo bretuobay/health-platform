@@ -1,5 +1,5 @@
 name: nkwa_ui
-description: Nkwa Health design system (Baobab brand tokens, Atkinson Hyperlegible).
+description: Nkwa Health design system (port of @baobab-web/ui tokens).
 publish_to: none
 resolution: workspace
 environment:
@@ -8,4 +8,3 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  google_fonts: ^6.2.1

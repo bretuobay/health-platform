@@ -10,7 +10,7 @@ Read first: [`docs/architecture.md`](docs/architecture.md): scope, bounded conte
 | `apps/api` | Go API: `internal/<context>/{domain,service,postgres,http}.go` |
 | `apps/clinic` | Flutter staff app: MVVM (`*_view_model.dart` + `*_view.dart`) |
 | `packages/nkwa_core` | Pure-Dart models, API client, repositories, validators |
-| `packages/nkwa_ui` | Design system: Baobab tokens, Atkinson Hyperlegible, Ghana-flag status colours |
+| `packages/nkwa_ui` | Flutter port of `@baobab-web/ui` (ecommerce-platform): same tokens, shell, components |
 | `db/migrations` | SQL schema with RLS tenant isolation and append-only audit |
 
 ## Run

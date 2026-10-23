@@ -173,7 +173,7 @@ class _DuplicatesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final warn = dup.blocking ? context.status.critical : context.status.warning;
+    final warn = dup.blocking ? context.ui.danger : context.ui.warning;
     return Card(
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(NkwaRadius.lg), side: BorderSide(color: warn, width: 1.5)),
@@ -245,7 +245,7 @@ class _CheckInPanel extends StatelessWidget {
       if (p.nhisNumber == null) ...[
         const SizedBox(height: NkwaSpace.md),
         Text('No NHIS on file: this visit is cash / MoMo unless insurance is added at billing.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.status.warning)),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.ui.warning)),
       ],
       const SizedBox(height: NkwaSpace.xl),
       FilledButton.icon(
@@ -269,7 +269,7 @@ class _DonePanel extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(NkwaSpace.xl),
         child: Column(children: [
-          Icon(Icons.check_circle, color: context.status.success, size: 40),
+          Icon(Icons.check_circle, color: context.ui.success, size: 40),
           const SizedBox(height: NkwaSpace.md),
           Text('${vm.selected!.givenName} is in the queue', style: text.titleLarge),
           const SizedBox(height: NkwaSpace.lg),
