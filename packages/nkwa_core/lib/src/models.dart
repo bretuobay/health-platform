@@ -129,12 +129,14 @@ class QueueToken {
     required this.servicePoint,
     required this.priority,
     required this.status,
+    this.patientId,
     this.room,
     this.position,
     this.etaMinutes,
   });
 
   final String id, number, patientName, servicePoint;
+  final String? patientId; // staff APIs only
   final TokenPriority priority;
   final TokenStatus status;
   final String? room;
@@ -147,6 +149,7 @@ class QueueToken {
         servicePoint: j['servicePoint'] as String,
         priority: TokenPriority.values.byName(j['priority'] as String),
         status: TokenStatus.fromWire(j['status'] as String),
+        patientId: j['patientId'] as String?,
         room: j['room'] as String?,
         position: j['position'] as int?,
         etaMinutes: j['etaMinutes'] as int?,

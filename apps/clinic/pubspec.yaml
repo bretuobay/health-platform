@@ -3,7 +3,7 @@ description: Nkwa Health staff app — front desk, clinicians, wards. Desktop, t
 publish_to: none
 resolution: workspace
 environment:
-  sdk: ^3.6.0
+  sdk: ^3.8.0
   flutter: ">=3.27.0"
 dependencies:
   flutter:

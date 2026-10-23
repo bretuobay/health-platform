@@ -38,6 +38,14 @@ class DemoPatientRepository implements PatientRepository {
         .toList());
   }
 
+  Patient? byId(String id) => _patients.where((p) => p.id == id).firstOrNull;
+
+  @override
+  Future<Result<Patient>> get(String id) async {
+    final p = byId(id);
+    return p == null ? const Err(ValidationFailure('Patient not found')) : Ok(p);
+  }
+
   @override
   Future<Result<RegisterOutcome>> register(Registration r, {bool confirmNew = false}) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
@@ -80,10 +88,10 @@ class DemoQueueRepository implements QueueRepository {
   final _changes = StreamController<void>.broadcast();
   var _seq = 0;
 
-  QueueToken _add(String name, String sp, TokenPriority prio) {
+  QueueToken _add(String name, String sp, TokenPriority prio, {String? patientId}) {
     _seq++;
     final t = QueueToken(id: 't$_seq', number: 'A-${'$_seq'.padLeft(3, '0')}', patientName: name,
-        servicePoint: sp, priority: prio, status: TokenStatus.waiting);
+        servicePoint: sp, priority: prio, status: TokenStatus.waiting, patientId: patientId ?? '${(_seq % 4) + 1}');
     _tokens.add(t);
     _issued[t.id] = DateTime.now();
     return t;
@@ -91,13 +99,13 @@ class DemoQueueRepository implements QueueRepository {
 
   QueueToken _copy(QueueToken t, {TokenStatus? status, String? room}) => QueueToken(
       id: t.id, number: t.number, patientName: t.patientName, servicePoint: t.servicePoint,
-      priority: t.priority, status: status ?? t.status, room: room ?? t.room);
+      priority: t.priority, status: status ?? t.status, room: room ?? t.room, patientId: t.patientId);
 
   @override
   Future<Result<QueueToken>> issue({required Patient patient, required String servicePoint,
       TokenPriority priority = TokenPriority.normal}) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    final t = _add(patient.displayName, servicePoint, priority);
+    final t = _add(patient.displayName, servicePoint, priority, patientId: patient.id);
     _changes.add(null);
     return Ok(_board(servicePoint).waiting.firstWhere((w) => w.id == t.id));
   }
@@ -130,7 +138,7 @@ class DemoQueueRepository implements QueueRepository {
       for (var i = 0; i < waiting.length; i++)
         QueueToken(
           id: waiting[i].id, number: waiting[i].number, patientName: waiting[i].patientName, servicePoint: sp,
-          priority: waiting[i].priority, status: waiting[i].status, position: i + 1,
+          priority: waiting[i].priority, status: waiting[i].status, position: i + 1, patientId: waiting[i].patientId,
           etaMinutes: (i ~/ clinicians + 1) * _medianConsultMinutes,
         ),
     ]);

@@ -22,6 +22,7 @@ final class PossibleDuplicates extends RegisterOutcome {
 
 abstract interface class PatientRepository {
   Future<Result<List<Patient>>> search(String query);
+  Future<Result<Patient>> get(String id);
   Future<Result<RegisterOutcome>> register(Registration r, {bool confirmNew = false});
 }
 
@@ -44,6 +45,12 @@ class HttpPatientRepository implements PatientRepository {
         Ok(:final value) => Ok([
             for (final p in value.body['patients'] as List) Patient.fromJson(p as Map<String, dynamic>),
           ]),
+        Err(:final failure) => Err(failure),
+      };
+
+  @override
+  Future<Result<Patient>> get(String id) async => switch (await _api.get('v1/patients/$id')) {
+        Ok(:final value) => Ok(Patient.fromJson(value.body)),
         Err(:final failure) => Err(failure),
       };
 

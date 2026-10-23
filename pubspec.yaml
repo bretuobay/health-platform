@@ -1,7 +1,7 @@
 name: nkwa_workspace
 publish_to: none
 environment:
-  sdk: ^3.6.0
+  sdk: ^3.8.0
 workspace:
   - packages/nkwa_ui
   - packages/nkwa_core

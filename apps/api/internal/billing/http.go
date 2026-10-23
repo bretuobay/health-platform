@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -51,6 +52,31 @@ func billToDTO(b Bill) map[string]any {
 func Routes(svc *Service) func(chi.Router) {
 	return func(r chi.Router) {
 		r.Use(auth.Require(tenant.PermBillingManage))
+		r.Get("/encounters", func(w http.ResponseWriter, req *http.Request) {
+			n := time.Now().In(accra)
+			bs, err := svc.Today(req.Context(), time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, accra))
+			if err != nil {
+				writeErr(w, err)
+				return
+			}
+			type row struct {
+				EncounterID string  `json:"encounterId"`
+				PatientID   string  `json:"patientId"`
+				PatientName string  `json:"patientName"`
+				MRN         string  `json:"mrn"`
+				Payer       Payer   `json:"payer"`
+				Total       Pesewas `json:"patientTotalPesewas"`
+				Paid        Pesewas `json:"paidPesewas"`
+				Balance     Pesewas `json:"balancePesewas"`
+				OpenedAt    string  `json:"openedAt"`
+			}
+			out := make([]row, len(bs))
+			for i, b := range bs {
+				out[i] = row{b.EncounterID, b.PatientID, b.PatientName, b.MRN, b.Payer, b.Total, b.Paid, b.Balance(),
+					b.OpenedAt.Format(time.RFC3339)}
+			}
+			httpx.JSON(w, http.StatusOK, map[string]any{"bills": out})
+		})
 		r.Get("/encounters/{id}", func(w http.ResponseWriter, req *http.Request) {
 			b, err := svc.Bill(req.Context(), chi.URLParam(req, "id"))
 			if err != nil {
@@ -110,6 +136,9 @@ func PaystackWebhook(svc *Service, secret string) http.HandlerFunc {
 		w.WriteHeader(http.StatusOK) // ack everything else so Paystack stops retrying
 	}
 }
+
+// Ghana is UTC+0 year-round; facilities carry their own timezone column for later markets.
+var accra = time.FixedZone("Africa/Accra", 0)
 
 func writeErr(w http.ResponseWriter, err error) {
 	switch {

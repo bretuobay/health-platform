@@ -8,6 +8,8 @@ class AppScope extends InheritedWidget {
     super.key,
     required this.patients,
     required this.queue,
+    required this.encounters,
+    required this.billing,
     required this.facilityName,
     required this.demo,
     required super.child,
@@ -15,6 +17,8 @@ class AppScope extends InheritedWidget {
 
   final PatientRepository patients;
   final QueueRepository queue;
+  final EncounterRepository encounters;
+  final BillingRepository billing;
   final String facilityName;
   final bool demo;
 

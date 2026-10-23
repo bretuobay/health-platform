@@ -3,7 +3,7 @@ description: Pure-Dart domain models, API client, repositories and offline outbo
 publish_to: none
 resolution: workspace
 environment:
-  sdk: ^3.6.0
+  sdk: ^3.8.0
 dependencies:
   http: ^1.2.2
   meta: ^1.15.0

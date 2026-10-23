@@ -13,6 +13,10 @@ Status 2026-10-23. Maps the PRD's P0/P1/P2 modules to build phases. Phase 0 is d
 
 ## Phase 1: "Doctor can see a patient end to end" (OPD journey 1, steps 3–4)
 
+**Status 2026-10-23: exit criteria met** on the Neon dev DB (walk-in → token → vitals/note/ICD-10/orders → auto-charges with NHIS/cash split → allergy block → MoMo sandbox payment → zero balance).
+Done: 1 (seed, Makefile, CI, DB integration tests), 2, 3, 4, 5 (consult + billing screens).
+**Remaining:** offline outbox in Flutter; live Paystack test-key run; Hubtel adapter; close-encounter flow; SMS receipt.
+
 Goal: the PRD's outpatient journey works with no paper and no re-keying, from token to a paid bill. This proves the most important cross-context seam: **order placed → charge created**.
 
 ### Scope

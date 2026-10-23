@@ -22,9 +22,11 @@ make web-demo                 # Flutter app with demo data, no backend → http:
 make db-migrate db-seed       # first time only
 make api                      # terminal 1: Go API on :8081
 make web                      # terminal 2: app on :8080, signed in as front desk
-AS=doctor-1 make web          # …or as the doctor (staff: front-desk-1, doctor-1, nurse-1, admin-1)
+AS=doctor-1 make web          # …or as another role: front-desk-1, doctor-1, nurse-1, billing-1, admin-1
 make test
 ```
+
+Payments use an auto-approving sandbox unless `PAYSTACK_SECRET_KEY` is set (webhook: `POST /webhooks/paystack`).
 
 `.env` needs `DATABASE_URL` (pooled), `DATABASE_LISTEN_URL` (direct, for LISTEN/NOTIFY), `AUTH_MODE=dev`, `PORT=8081`.
 

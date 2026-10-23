@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -175,3 +176,40 @@ func (s *Service) Settle(ctx context.Context, ref string, succeeded bool) error 
 }
 
 func IsNotFound(err error) bool { return errors.Is(err, ErrNotFound) }
+
+// OpenBill is a row on the billing desk worklist.
+type OpenBill struct {
+	EncounterID, PatientID, PatientName, MRN string
+	Payer                                    Payer
+	Total, Paid                              Pesewas
+	OpenedAt                                 time.Time
+}
+
+func (b OpenBill) Balance() Pesewas { return b.Total - b.Paid }
+
+// Today lists today's encounters at the caller's facility with what each patient owes.
+func (s *Service) Today(ctx context.Context, day time.Time) ([]OpenBill, error) {
+	p, err := tenant.From(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []OpenBill
+	err = s.Pool.InTx(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `select e.id, e.patient_id, pt.given_name || ' ' || pt.family_name, pt.mrn, e.payer, e.opened_at,
+			coalesce((select sum(amount_pesewas) from charges c where c.encounter_id = e.id and c.status = 'open' and c.payer = 'cash'), 0),
+			coalesce((select sum(amount_pesewas) from payments m where m.encounter_id = e.id and m.status = 'succeeded'), 0)
+			from encounters e join patients pt on pt.id = e.patient_id
+			where e.facility_id = $1 and e.opened_at >= $2 and e.opened_at < $2 + interval '1 day'
+			order by e.opened_at desc limit 200`, p.FacilityID, day)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (OpenBill, error) {
+			var b OpenBill
+			err := r.Scan(&b.EncounterID, &b.PatientID, &b.PatientName, &b.MRN, &b.Payer, &b.OpenedAt, &b.Total, &b.Paid)
+			return b, err
+		})
+		return err
+	})
+	return out, err
+}

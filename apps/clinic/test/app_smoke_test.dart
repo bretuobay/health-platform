@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nkwa_clinic/app/app_scope.dart';
+import 'package:nkwa_clinic/data/demo_clinic.dart';
 import 'package:nkwa_clinic/data/demo_repositories.dart';
 import 'package:nkwa_clinic/main.dart';
 
+final _patients = DemoPatientRepository();
+final _clinic = DemoClinic(_patients);
+
 Widget app() => AppScope(
-      patients: DemoPatientRepository(),
+      patients: _patients,
       queue: DemoQueueRepository(),
+      encounters: _clinic,
+      billing: _clinic,
       facilityName: 'Test Hospital',
       demo: true,
       child: const NkwaClinicApp(),

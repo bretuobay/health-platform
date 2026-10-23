@@ -1,0 +1,516 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:nkwa_core/nkwa_core.dart';
+import 'package:nkwa_ui/nkwa_ui.dart';
+
+import '../../app/app_scope.dart';
+import '../../app/view_model_builder.dart';
+import 'consult_view_model.dart';
+
+/// OPD consultation. Two columns on tablets (assessment left, plan right),
+/// one column on phones. Each card saves independently, so nothing is lost
+/// if the doctor is called away mid-consult.
+class ConsultView extends StatelessWidget {
+  const ConsultView({super.key, required this.encounterId});
+  final String encounterId;
+
+  @override
+  Widget build(BuildContext context) => ViewModelBuilder<ConsultViewModel>(
+        create: (c) => ConsultViewModel(encounterId, AppScope.of(c).encounters, AppScope.of(c).patients),
+        builder: (context, vm) {
+          if (vm.takeToast() case final t?) {
+            WidgetsBinding.instance.addPostFrameCallback(
+                (_) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t))));
+          }
+          if (vm.takeAllergyPrompt() case final p?) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _showAllergyDialog(context, vm, p));
+          }
+          final s = vm.summary;
+          if (s == null) {
+            return vm.failure == null
+                ? const Center(child: CircularProgressIndicator())
+                : EmptyState(icon: Icons.error_outline, title: 'Could not load consultation', message: vm.failure!.message);
+          }
+          final wide = MediaQuery.sizeOf(context).width >= NkwaBreakpoint.lg;
+          final left = [_VitalsCard(vm), _DiagnosesCard(vm)];
+          final right = [_NoteCard(vm), _OrdersCard(vm)];
+          Widget column(List<Widget> cards) => Column(children: [
+                for (final c in cards) ...[c, const SizedBox(height: NkwaSpace.md)],
+              ]);
+          return ListView(padding: const EdgeInsets.all(NkwaSpace.lg), children: [
+            _PatientBanner(vm),
+            const SizedBox(height: NkwaSpace.md),
+            if (wide)
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: column(left)),
+                const SizedBox(width: NkwaSpace.md),
+                Expanded(child: column(right)),
+              ])
+            else
+              column([...left, ...right]),
+          ]);
+        },
+      );
+
+  Future<void> _showAllergyDialog(BuildContext context, ConsultViewModel vm, PendingAllergy p) async {
+    final reason = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => AlertDialog(
+        icon: Icon(Icons.warning_amber_rounded, color: c.ui.danger, size: 32),
+        title: const Text('Allergy alert'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(p.message),
+            const SizedBox(height: NkwaSpace.md),
+            TextField(
+              controller: reason,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: 'Reason to override (recorded and audited)'),
+            ),
+          ]),
+        ),
+        actions: [
+          FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel order')),
+          TextButton(
+            onPressed: () => reason.text.trim().isEmpty ? null : Navigator.pop(c, true),
+            child: Text('Override and prescribe', style: TextStyle(color: c.ui.danger)),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await vm.overrideAllergy(reason.text);
+    } else {
+      vm.cancelAllergy();
+    }
+  }
+}
+
+class _PatientBanner extends StatelessWidget {
+  const _PatientBanner(this.vm);
+  final ConsultViewModel vm;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = vm.summary!;
+    final p = vm.patient;
+    final t = Theme.of(context).textTheme;
+    final ui = context.ui;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(NkwaSpace.md),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            IconButton(onPressed: () => context.go('/worklist'), icon: const Icon(Icons.arrow_back), tooltip: 'Back to worklist'),
+            const SizedBox(width: NkwaSpace.sm),
+            CircleAvatar(
+              backgroundColor: ui.primarySubtle,
+              child: Text(p?.givenName.characters.first ?? '?', style: TextStyle(color: ui.primary, fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(width: NkwaSpace.s3),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(p?.fullName ?? 'Patient', style: t.titleLarge),
+                if (p != null)
+                  Text('${p.mrn} · ${p.sex.name} · ${p.birthDateEstimated ? '~' : ''}${p.ageAt(DateTime.now())} yrs',
+                      style: t.bodyMedium),
+              ]),
+            ),
+            StatusPill(s.encounter.payer == Payer.nhis ? 'NHIS' : 'Cash',
+                tone: s.encounter.payer == Payer.nhis ? PillTone.success : PillTone.neutral),
+          ]),
+          const SizedBox(height: NkwaSpace.s3),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: NkwaSpace.s3, vertical: NkwaSpace.sm),
+            decoration: BoxDecoration(
+              color: s.allergies.isEmpty ? ui.surface : ui.dangerSubtle,
+              borderRadius: BorderRadius.circular(NkwaRadius.md),
+              border: Border.all(color: s.allergies.isEmpty ? ui.border : ui.danger.withValues(alpha: .2)),
+            ),
+            child: Row(children: [
+              Icon(s.allergies.isEmpty ? Icons.check_circle_outline : Icons.warning_amber_rounded,
+                  size: 18, color: s.allergies.isEmpty ? ui.mutedForeground : ui.danger),
+              const SizedBox(width: NkwaSpace.sm),
+              Expanded(
+                child: Text(
+                  s.allergies.isEmpty ? 'No known allergies recorded' : 'Allergies: ${s.allergies.join(', ')}',
+                  style: t.labelLarge?.copyWith(color: s.allergies.isEmpty ? ui.mutedForeground : ui.danger),
+                ),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Card with the web Card header/body split (border-b header, p-4 body).
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.child, this.trailing});
+  final String title;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: NkwaSpace.md, vertical: NkwaSpace.s3),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.ui.border))),
+            child: Row(children: [
+              Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+              if (trailing != null) trailing!,
+            ]),
+          ),
+          Padding(padding: const EdgeInsets.all(NkwaSpace.md), child: child),
+        ]),
+      );
+}
+
+class _VitalsCard extends StatefulWidget {
+  const _VitalsCard(this.vm);
+  final ConsultViewModel vm;
+
+  @override
+  State<_VitalsCard> createState() => _VitalsCardState();
+}
+
+class _VitalsCardState extends State<_VitalsCard> {
+  final _c = {for (final k in ['sys', 'dia', 'pulse', 'temp', 'spo2', 'rr', 'wt']) k: TextEditingController()};
+
+  @override
+  void dispose() {
+    for (final c in _c.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  int? _i(String k) => int.tryParse(_c[k]!.text.trim());
+  double? _d(String k) => double.tryParse(_c[k]!.text.trim());
+
+  Future<void> _save() async {
+    final ok = await widget.vm.saveVitals(Vitals(systolic: _i('sys'), diastolic: _i('dia'), pulse: _i('pulse'),
+        tempC: _d('temp'), spo2: _i('spo2'), respRate: _i('rr'), weightKg: _d('wt')));
+    if (ok) {
+      for (final c in _c.values) {
+        c.clear();
+      }
+    }
+  }
+
+  Widget _field(String k, String label, String suffix, {bool decimal = false}) => SizedBox(
+        width: 132,
+        child: TextField(
+          controller: _c[k],
+          keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+          decoration: InputDecoration(labelText: label, suffixText: suffix),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final latest = widget.vm.summary!.latestVitals;
+    final t = Theme.of(context).textTheme;
+    return _Section(
+      title: 'Vitals',
+      trailing: latest?.recordedAt == null
+          ? null
+          : Text('Last: ${TimeOfDay.fromDateTime(latest!.recordedAt!.toLocal()).format(context)}', style: t.bodySmall),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (latest != null) ...[
+          Wrap(spacing: NkwaSpace.lg, runSpacing: NkwaSpace.sm, children: [
+            if (latest.systolic != null) _Reading('BP', '${latest.systolic}/${latest.diastolic}', 'mmHg'),
+            if (latest.pulse != null) _Reading('Pulse', '${latest.pulse}', 'bpm'),
+            if (latest.tempC != null) _Reading('Temp', '${latest.tempC}', '°C'),
+            if (latest.spo2 != null) _Reading('SpO₂', '${latest.spo2}', '%'),
+            if (latest.respRate != null) _Reading('RR', '${latest.respRate}', '/min'),
+            if (latest.weightKg != null) _Reading('Weight', '${latest.weightKg}', 'kg'),
+          ]),
+          if (latest.flags.isNotEmpty) ...[
+            const SizedBox(height: NkwaSpace.s3),
+            Wrap(spacing: NkwaSpace.sm, runSpacing: NkwaSpace.sm, children: [
+              for (final f in latest.flags)
+                StatusPill(f.message,
+                    tone: f.level == FlagLevel.critical ? PillTone.critical : PillTone.warning,
+                    icon: Icons.warning_amber_rounded),
+            ]),
+          ],
+          const SizedBox(height: NkwaSpace.md),
+          const Divider(),
+          const SizedBox(height: NkwaSpace.md),
+        ],
+        Wrap(spacing: NkwaSpace.s3, runSpacing: NkwaSpace.s3, children: [
+          _field('sys', 'Systolic', 'mmHg'),
+          _field('dia', 'Diastolic', 'mmHg'),
+          _field('pulse', 'Pulse', 'bpm'),
+          _field('temp', 'Temp', '°C', decimal: true),
+          _field('spo2', 'SpO₂', '%'),
+          _field('rr', 'Resp rate', '/min'),
+          _field('wt', 'Weight', 'kg', decimal: true),
+        ]),
+        const SizedBox(height: NkwaSpace.md),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(onPressed: widget.vm.saving ? null : _save, child: const Text('Save vitals')),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Reading extends StatelessWidget {
+  const _Reading(this.label, this.value, this.unit);
+  final String label, value, unit;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: t.bodySmall),
+      Text.rich(TextSpan(children: [
+        TextSpan(text: value, style: t.titleLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+        TextSpan(text: ' $unit', style: t.bodySmall),
+      ])),
+    ]);
+  }
+}
+
+class _DiagnosesCard extends StatefulWidget {
+  const _DiagnosesCard(this.vm);
+  final ConsultViewModel vm;
+
+  @override
+  State<_DiagnosesCard> createState() => _DiagnosesCardState();
+}
+
+class _DiagnosesCardState extends State<_DiagnosesCard> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = widget.vm;
+    final ds = vm.summary!.diagnoses;
+    return _Section(
+      title: 'Diagnosis (ICD-10)',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (ds.isNotEmpty) ...[
+          for (final d in ds)
+            Padding(
+              padding: const EdgeInsets.only(bottom: NkwaSpace.sm),
+              child: Row(children: [
+                SizedBox(width: 64, child: Text(d.code, style: const TextStyle(fontWeight: FontWeight.w700))),
+                Expanded(child: Text(d.title)),
+                if (d.primary) const StatusPill('Primary', tone: PillTone.info),
+              ]),
+            ),
+          const SizedBox(height: NkwaSpace.sm),
+        ],
+        TextField(
+          controller: _search,
+          onChanged: vm.onIcdQuery,
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search e.g. malaria, I10, typhoid'),
+        ),
+        for (final d in vm.icdResults)
+          ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: NkwaSpace.sm),
+            leading: SizedBox(width: 56, child: Text(d.code, style: const TextStyle(fontWeight: FontWeight.w700))),
+            title: Text(d.title),
+            trailing: const Icon(Icons.add),
+            onTap: () {
+              _search.clear();
+              vm.addDiagnosis(d);
+            },
+          ),
+      ]),
+    );
+  }
+}
+
+class _NoteCard extends StatefulWidget {
+  const _NoteCard(this.vm);
+  final ConsultViewModel vm;
+
+  @override
+  State<_NoteCard> createState() => _NoteCardState();
+}
+
+class _NoteCardState extends State<_NoteCard> {
+  static const _fields = {
+    'subjective': ('Complaint & history', 'e.g. Fever and headache x 3 days, chills at night'),
+    'objective': ('Examination', 'e.g. Febrile, mild pallor, no neck stiffness'),
+    'assessment': ('Assessment', 'e.g. Suspected uncomplicated malaria'),
+    'plan': ('Plan', 'e.g. mRDT, AL, review in 3 days'),
+  };
+  final _c = {for (final k in _fields.keys) k: TextEditingController()};
+
+  @override
+  void dispose() {
+    for (final c in _c.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (await widget.vm.saveNote({for (final e in _c.entries) e.key: e.value.text.trim()})) {
+      for (final c in _c.values) {
+        c.clear();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final notes = widget.vm.summary!.notes;
+    final t = Theme.of(context).textTheme;
+    return _Section(
+      title: 'Clinical note (SOAP)',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final n in notes) ...[
+          Container(
+            padding: const EdgeInsets.all(NkwaSpace.s3),
+            decoration: BoxDecoration(color: context.ui.surface, borderRadius: BorderRadius.circular(NkwaRadius.md)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(TimeOfDay.fromDateTime(n.createdAt.toLocal()).format(context), style: t.bodySmall),
+              for (final e in _fields.entries)
+                if ((n.body[e.key] ?? '').isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: NkwaSpace.xs),
+                    child: Text.rich(TextSpan(children: [
+                      TextSpan(text: '${e.value.$1}: ', style: const TextStyle(fontWeight: FontWeight.w600)),
+                      TextSpan(text: n.body[e.key]),
+                    ])),
+                  ),
+            ]),
+          ),
+          const SizedBox(height: NkwaSpace.sm),
+        ],
+        for (final e in _fields.entries) ...[
+          TextField(
+            controller: _c[e.key],
+            minLines: 1,
+            maxLines: 4,
+            decoration: InputDecoration(labelText: e.value.$1, hintText: e.value.$2),
+          ),
+          const SizedBox(height: NkwaSpace.s3),
+        ],
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(onPressed: widget.vm.saving ? null : _save, child: const Text('Save note')),
+        ),
+      ]),
+    );
+  }
+}
+
+class _OrdersCard extends StatelessWidget {
+  const _OrdersCard(this.vm);
+  final ConsultViewModel vm;
+
+  Future<void> _orderDrug(BuildContext context, CatalogItem item) async {
+    final qty = TextEditingController(text: '1');
+    final sig = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(item.name),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: sig, autofocus: true,
+              decoration: const InputDecoration(labelText: 'Dose & frequency', hintText: 'e.g. 1 tab bd x 5 days')),
+          const SizedBox(height: NkwaSpace.s3),
+          TextField(controller: qty, keyboardType: TextInputType.number,
+              decoration: InputDecoration(labelText: 'Quantity to dispense', suffixText: item.unit ?? '')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Prescribe')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await vm.order(item, quantity: int.tryParse(qty.text) ?? 1, instructions: sig.text.trim().isEmpty ? null : sig.text.trim());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final orders = vm.summary!.orders;
+    final t = Theme.of(context).textTheme;
+    return _Section(
+      title: 'Orders & prescriptions',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final o in orders)
+          Padding(
+            padding: const EdgeInsets.only(bottom: NkwaSpace.sm),
+            child: Row(children: [
+              Icon(_icon(o.item.kind), size: 18, color: context.ui.mutedForeground),
+              const SizedBox(width: NkwaSpace.sm),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(o.item.name),
+                  if (o.instructions != null || o.quantity > 1)
+                    Text([if (o.instructions != null) o.instructions!, if (o.quantity > 1) 'qty ${o.quantity}'].join(' · '),
+                        style: t.bodySmall),
+                  if (o.overrideReason != null)
+                    Text('Allergy override: ${o.overrideReason}', style: t.bodySmall?.copyWith(color: context.ui.danger)),
+                ]),
+              ),
+              StatusPill(o.status),
+            ]),
+          ),
+        const Divider(),
+        const SizedBox(height: NkwaSpace.md),
+        SegmentedButton<OrderKind>(
+          segments: const [
+            ButtonSegment(value: OrderKind.lab, label: Text('Lab'), icon: Icon(Icons.biotech_outlined)),
+            ButtonSegment(value: OrderKind.imaging, label: Text('Imaging'), icon: Icon(Icons.image_outlined)),
+            ButtonSegment(value: OrderKind.drug, label: Text('Drugs'), icon: Icon(Icons.medication_outlined)),
+          ],
+          selected: {vm.orderKind},
+          onSelectionChanged: (s) => vm.setOrderKind(s.first),
+        ),
+        const SizedBox(height: NkwaSpace.s3),
+        TextField(
+          key: ValueKey(vm.orderKind),
+          onChanged: vm.onCatalogQuery,
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search catalogue'),
+        ),
+        const SizedBox(height: NkwaSpace.sm),
+        for (final item in vm.catalogResults)
+          ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: NkwaSpace.sm),
+            leading: Icon(_icon(item.kind), size: 18),
+            title: Text(item.name),
+            subtitle: Text(item.code),
+            trailing: OutlinedButton(
+              onPressed: vm.saving
+                  ? null
+                  : () => item.kind == OrderKind.drug ? _orderDrug(context, item) : vm.order(item),
+              child: Text(item.kind == OrderKind.drug ? 'Prescribe' : 'Order'),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  static IconData _icon(OrderKind k) => switch (k) {
+        OrderKind.consultation => Icons.medical_services_outlined,
+        OrderKind.lab => Icons.biotech_outlined,
+        OrderKind.imaging => Icons.image_outlined,
+        OrderKind.drug => Icons.medication_outlined,
+        OrderKind.procedure => Icons.healing_outlined,
+      };
+}

@@ -18,6 +18,7 @@ import (
 type tokenDTO struct {
 	ID           string `json:"id"`
 	Number       string `json:"number"`
+	PatientID    string `json:"patientId"` // staff-only API; public boards render name + number only
 	PatientName  string `json:"patientName"`
 	ServicePoint string `json:"servicePoint"`
 	Priority     string `json:"priority"`
@@ -38,7 +39,7 @@ func parsePriority(s string) Priority {
 }
 
 func toDTO(t Token) tokenDTO {
-	return tokenDTO{string(t.ID), t.Number, t.PatientName, string(t.ServicePoint), priorityNames[t.Priority],
+	return tokenDTO{string(t.ID), t.Number, t.PatientID, t.PatientName, string(t.ServicePoint), priorityNames[t.Priority],
 		t.Status, t.Room, t.IssuedAt.Format(time.RFC3339)}
 }
 
