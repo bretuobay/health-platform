@@ -18,6 +18,7 @@ import (
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/billing"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/claims"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/encounter"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/fhir"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/ipd"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/lab"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/notify"
@@ -26,7 +27,9 @@ import (
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/auth"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/db"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/outbox"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/portal"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/queue"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/reports"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/staff"
 )
 
@@ -99,7 +102,7 @@ func run() error {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer)
 	r.Use(cors.Handler(cors.Options{AllowedOrigins: []string{env("CORS_ORIGIN", "*")},
-		AllowedHeaders: []string{"Authorization", "Content-Type"}, AllowedMethods: []string{"GET", "POST", "PATCH"}}))
+		AllowedHeaders: []string{"Authorization", "Content-Type", "X-Nkwa-Tenant"}, AllowedMethods: []string{"GET", "POST", "PATCH"}}))
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	r.Route("/v1", func(r chi.Router) {
 		r.Use(auth.Middleware(verifier, staff.Directory{Pool: pool}))
@@ -113,6 +116,17 @@ func run() error {
 		r.Route("/pharmacy", pharmacy.Routes(pharm))
 		r.Route("/claims", claims.Routes(claimSvc))
 		r.Route("/ipd", ipd.Routes(inpatient, bedBoard))
+		r.Route("/reports", reports.Routes(&reports.Service{Pool: pool, Now: time.Now}))
+	})
+	// Patient portal (patient app): phone sessions, own profiles only.
+	r.Route("/portal/v1", func(r chi.Router) {
+		r.Use(portal.Middleware(verifier, pool))
+		r.Route("/", portal.Routes(&portal.Service{Pool: pool, Billing: bills, Queue: queues}))
+	})
+	// FHIR R4 (read-only), same staff auth; every response is audited as an export.
+	r.Route("/fhir", func(r chi.Router) {
+		r.Use(auth.Middleware(verifier, staff.Directory{Pool: pool}))
+		r.Route("/", (&fhir.Server{Pool: pool, BaseURL: env("FHIR_BASE_URL", "http://localhost:8081/fhir")}).Routes())
 	})
 	if secret := os.Getenv("PAYSTACK_SECRET_KEY"); secret != "" {
 		r.Post("/webhooks/paystack", billing.PaystackWebhook(bills, secret))

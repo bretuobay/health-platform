@@ -12,7 +12,7 @@ db-migrate: ## Apply pending migrations to dev and test branches (safe to re-run
 	@$(ENV) db/migrate.sh "$$DATABASE_LISTEN_URL" && { [ -z "$$TEST_DATABASE_URL" ] || db/migrate.sh "$$TEST_DATABASE_URL"; } && echo "migrations up to date"
 
 db-seed: ## Load dev tenants, facilities and staff
-	@$(ENV) psql "$$DATABASE_LISTEN_URL" -v ON_ERROR_STOP=1 -q -f db/seed.sql -f db/seed_reference.sql -f db/seed_phase2.sql -f db/seed_phase3.sql && echo "seeded"
+	@$(ENV) psql "$$DATABASE_LISTEN_URL" -v ON_ERROR_STOP=1 -q -f db/seed.sql -f db/seed_reference.sql -f db/seed_phase2.sql -f db/seed_phase3.sql -f db/seed_phase4.sql && echo "seeded"
 
 api: ## Run the Go API on :8081 (AUTH_MODE=dev)
 	@$(ENV) cd apps/api && go run ./cmd/api

@@ -66,6 +66,11 @@ func (s *Service) Bill(ctx context.Context, encounterID string) (Bill, error) {
 	return b, err
 }
 
+// LoadBill reads a bill inside the caller's transaction (used by the patient portal).
+func LoadBill(ctx context.Context, tx pgx.Tx, encounterID string) (Bill, error) {
+	return loadBill(ctx, tx, encounterID)
+}
+
 func loadBill(ctx context.Context, tx pgx.Tx, encounterID string) (Bill, error) {
 	b := Bill{EncounterID: encounterID}
 	var exists bool
@@ -150,9 +155,11 @@ func (s *Service) Pay(ctx context.Context, c PayCmd) (Payment, string, error) {
 		default:
 			return fmt.Errorf("%w: method %q", ErrInvalid, c.Method)
 		}
-		if err := tx.QueryRow(ctx, `insert into payments (tenant_id, encounter_id, amount_pesewas, method, provider, provider_ref, status, received_by)
-			values ($1,$2,$3,$4,nullif($5,''),nullif($6,''),$7,$8) returning id`,
-			p.TenantID, c.EncounterID, c.Amount, c.Method, out.Provider, out.ProviderRef, out.Status, p.StaffID).Scan(&out.ID); err != nil {
+		if err := tx.QueryRow(ctx, `insert into payments (tenant_id, encounter_id, amount_pesewas, method, provider, provider_ref, status,
+			received_by, paid_by_patient)
+			values ($1,$2,$3,$4,nullif($5,''),nullif($6,''),$7,nullif($8,'')::uuid,$9) returning id`,
+			p.TenantID, c.EncounterID, c.Amount, c.Method, out.Provider, out.ProviderRef, out.Status, string(p.StaffID),
+			p.PatientPhone != "").Scan(&out.ID); err != nil {
 			return err
 		}
 		if out.Status == PaymentSucceeded {

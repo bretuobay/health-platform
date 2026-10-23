@@ -35,6 +35,8 @@ const (
 	PermIPDWard        Permission = "ipd:ward"
 	PermIPDMAR         Permission = "ipd:mar"
 	PermIPDBeds        Permission = "ipd:beds"
+	PermReports        Permission = "reports:view"
+	PermFHIR           Permission = "fhir:read"
 )
 
 type Principal struct {
@@ -42,6 +44,17 @@ type Principal struct {
 	FacilityID  FacilityID
 	StaffID     StaffID
 	Permissions []Permission
+	// PatientPhone is set for patient-portal sessions instead of StaffID.
+	// It scopes access to patients registered with that phone (family profiles).
+	PatientPhone string
+}
+
+// Actor identifies who acted, for the audit log.
+func (p Principal) Actor() string {
+	if p.PatientPhone != "" {
+		return "patient:" + p.PatientPhone
+	}
+	return ""
 }
 
 func (p Principal) Can(perm Permission) bool { return slices.Contains(p.Permissions, perm) }

@@ -41,9 +41,15 @@ func Record(ctx context.Context, tx pgx.Tx, e Event) error {
 	if err != nil {
 		return err
 	}
+	facility := string(p.FacilityID)
+	if facility == "" { // portal sessions span the group's facilities
+		if err := tx.QueryRow(ctx, `select id from facilities where tenant_id = $1 order by name limit 1`, p.TenantID).Scan(&facility); err != nil {
+			return err
+		}
+	}
 	_, err = tx.Exec(ctx, `
-		insert into audit_events (tenant_id, facility_id, staff_id, action, resource, subject_id, reason, meta)
-		values ($1, $2, $3, $4, $5, nullif($6, '')::uuid, nullif($7, ''), $8)`,
-		p.TenantID, p.FacilityID, p.StaffID, e.Action, e.Resource, e.SubjectID, e.Reason, meta)
+		insert into audit_events (tenant_id, facility_id, staff_id, actor, action, resource, subject_id, reason, meta)
+		values ($1, $2, nullif($3, '')::uuid, nullif($4, ''), $5, $6, nullif($7, '')::uuid, nullif($8, ''), $9)`,
+		p.TenantID, facility, string(p.StaffID), p.Actor(), e.Action, e.Resource, e.SubjectID, e.Reason, meta)
 	return err
 }
