@@ -1,0 +1,8 @@
+/// Nkwa Health core: domain models, API client and repositories. No Flutter imports.
+library;
+
+export 'src/api_client.dart';
+export 'src/models.dart';
+export 'src/repositories.dart';
+export 'src/result.dart';
+export 'src/validators.dart';

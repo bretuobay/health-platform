@@ -1,0 +1,11 @@
+name: nkwa_core
+description: Pure-Dart domain models, API client, repositories and offline outbox.
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.6.0
+dependencies:
+  http: ^1.2.2
+  meta: ^1.15.0
+dev_dependencies:
+  test: ^1.25.0

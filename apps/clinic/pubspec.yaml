@@ -1,0 +1,18 @@
+name: nkwa_clinic
+description: Nkwa Health staff app — front desk, clinicians, wards. Desktop, tablet, mobile.
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.6.0
+  flutter: ">=3.27.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  go_router: ^14.6.2
+  nkwa_core: any
+  nkwa_ui: any
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

@@ -1,0 +1,10 @@
+name: nkwa_workspace
+publish_to: none
+environment:
+  sdk: ^3.6.0
+workspace:
+  - packages/nkwa_ui
+  - packages/nkwa_core
+  - apps/clinic
+dev_dependencies:
+  lints: ^5.0.0
