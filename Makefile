@@ -8,8 +8,8 @@ ENV := set -a; [ -f .env ] && . ./.env; set +a;
 help: ## List tasks
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
 
-db-migrate: ## Apply migrations (direct connection)
-	@$(ENV) for f in db/migrations/*.up.sql; do echo "→ $$f"; psql "$$DATABASE_LISTEN_URL" -v ON_ERROR_STOP=1 -q -f $$f; done
+db-migrate: ## Apply pending migrations to dev and test branches (safe to re-run)
+	@$(ENV) db/migrate.sh "$$DATABASE_LISTEN_URL" && { [ -z "$$TEST_DATABASE_URL" ] || db/migrate.sh "$$TEST_DATABASE_URL"; } && echo "migrations up to date"
 
 db-seed: ## Load dev tenants, facilities and staff
 	@$(ENV) psql "$$DATABASE_LISTEN_URL" -v ON_ERROR_STOP=1 -q -f db/seed.sql -f db/seed_reference.sql && echo "seeded"

@@ -80,14 +80,15 @@ func (s pgStore) Insert(ctx context.Context, r Registration, now time.Time) (Pat
 		return Patient{}, fmt.Errorf("allocate mrn: %w", err)
 	}
 	mrn := fmt.Sprintf("NKW-%d-%06d", now.Year(), seq)
-	return scan(s.tx.QueryRow(ctx, `insert into patients (tenant_id, registered_at_facility, mrn,
+	return scan(s.tx.QueryRow(ctx, `insert into patients (id, tenant_id, registered_at_facility, mrn,
 		given_name, other_names, family_name, search_name, sex, birth_date, birth_date_estimated, phone,
 		ghana_card, nhis_number, emergency_name, emergency_phone, created_at)
-		values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,nullif($12,''),nullif($13,''),nullif($14,''),nullif($15,''),$16)
+		values (coalesce(nullif($17,'')::uuid, gen_random_uuid()),
+		        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,nullif($12,''),nullif($13,''),nullif($14,''),nullif($15,''),$16)
 		returning `+cols,
 		pr.TenantID, pr.FacilityID, mrn, r.GivenName, r.OtherNames, r.FamilyName,
 		canonicalName(r.GivenName+" "+r.OtherNames+" "+r.FamilyName), r.Sex, r.BirthDate.Date,
-		r.BirthDate.Estimated, r.Phone, r.GhanaCard, r.NHIS, r.EmergencyName, r.EmergencyPhone, now))
+		r.BirthDate.Estimated, r.Phone, r.GhanaCard, r.NHIS, r.EmergencyName, r.EmergencyPhone, now, r.ClientID))
 }
 
 func (s pgStore) Allergies(ctx context.Context, id ID) ([]Allergy, error) {

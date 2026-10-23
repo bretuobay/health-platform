@@ -155,10 +155,31 @@ func (s *Service) Pay(ctx context.Context, c PayCmd) (Payment, string, error) {
 			p.TenantID, c.EncounterID, c.Amount, c.Method, out.Provider, out.ProviderRef, out.Status, p.StaffID).Scan(&out.ID); err != nil {
 			return err
 		}
+		if out.Status == PaymentSucceeded {
+			if err := emitPaid(ctx, tx, out, c.EncounterID); err != nil {
+				return err
+			}
+		}
 		return audit.Record(ctx, tx, audit.Event{Action: audit.ActionCreate, Resource: "payment",
 			Meta: map[string]any{"encounter_id": c.EncounterID, "amount": int64(c.Amount), "method": c.Method, "status": out.Status}})
 	})
 	return out, msg, err
+}
+
+const EventPaymentSucceeded = "billing.payment_succeeded"
+
+// PaidEvent drives the SMS receipt (and, later, ERP posting).
+type PaidEvent struct {
+	PaymentID   string  `json:"paymentId"`
+	EncounterID string  `json:"encounterId"`
+	Amount      Pesewas `json:"amountPesewas"`
+	Method      Method  `json:"method"`
+	Reference   string  `json:"reference,omitempty"`
+}
+
+func emitPaid(ctx context.Context, tx pgx.Tx, p Payment, encounterID string) error {
+	return outbox.Write(ctx, tx, EventPaymentSucceeded, PaidEvent{PaymentID: p.ID, EncounterID: encounterID,
+		Amount: p.Amount, Method: p.Method, Reference: p.ProviderRef})
 }
 
 // Settle applies a provider webhook outcome. Webhooks carry no tenant, so this
@@ -168,11 +189,20 @@ func (s *Service) Settle(ctx context.Context, ref string, succeeded bool) error 
 	if succeeded {
 		status = PaymentSucceeded
 	}
-	tag, err := s.Pool.Exec(ctx, `update payments set status = $2 where provider_ref = $1 and status = 'pending'`, ref, status)
-	if err == nil && tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return err
+	return pgx.BeginFunc(ctx, s.Pool.Pool, func(tx pgx.Tx) error {
+		var p Payment
+		var tenantID, encounterID string
+		err := tx.QueryRow(ctx, `update payments set status = $2 where provider_ref = $1 and status = 'pending'
+			returning id, tenant_id, encounter_id, amount_pesewas, method, provider_ref`, ref, status).
+			Scan(&p.ID, &tenantID, &encounterID, &p.Amount, &p.Method, &p.ProviderRef)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound // unknown or already settled: webhook retries are harmless
+		}
+		if err != nil || !succeeded {
+			return err
+		}
+		return emitPaid(tenant.With(ctx, tenant.Principal{TenantID: tenant.TenantID(tenantID)}), tx, p, encounterID)
+	})
 }
 
 func IsNotFound(err error) bool { return errors.Is(err, ErrNotFound) }

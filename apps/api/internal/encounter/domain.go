@@ -46,6 +46,7 @@ var (
 
 // Vitals uses pointers: an unmeasured value is absent, not zero.
 type Vitals struct {
+	ID                  string // optional client-generated UUID (offline sync)
 	Systolic, Diastolic *int
 	Pulse               *int
 	TempC               *float64
@@ -204,6 +205,27 @@ type OrderPlaced struct {
 }
 
 const EventOrderPlaced = "encounter.order_placed"
+
+// Closed is emitted when the clinician finishes; queue marks the token done.
+type Closed struct {
+	EncounterID string `json:"encounterId"`
+	PatientID   string `json:"patientId"`
+	TokenID     string `json:"tokenId,omitempty"`
+}
+
+const EventClosed = "encounter.closed"
+
+// CanClose enforces the minimum record for a billable, claimable visit:
+// NHIS claims are rejected without a diagnosis.
+func CanClose(e Encounter, diagnoses int) error {
+	switch {
+	case e.Status != StatusOpen:
+		return ErrClosed
+	case diagnoses == 0:
+		return fmt.Errorf("%w: add a diagnosis before finishing the consultation", ErrInvalid)
+	}
+	return nil
+}
 
 // ── Notes & diagnoses ────────────────────────────────────────────────────
 

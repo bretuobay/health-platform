@@ -60,7 +60,9 @@ class DemoClinic implements EncounterRepository, BillingRepository {
 
   @override
   Future<Result<EncounterSummary>> summary(String id) async => switch (_get(id)) {
-        Ok(value: final e) => Ok(EncounterSummary(e.enc, _allergies[e.enc.patientId] ?? const [], List.of(e.vitals),
+        Ok(value: final e) => Ok(EncounterSummary(
+            e.closed ? Encounter(e.enc.id, e.enc.patientId, e.enc.payer, 'closed', e.enc.openedAt, tokenId: e.enc.tokenId) : e.enc,
+            _allergies[e.enc.patientId] ?? const [], List.of(e.vitals),
             List.of(e.notes), List.of(e.diagnoses), List.of(e.orders))),
         Err(:final failure) => Err(failure),
       };
@@ -110,6 +112,14 @@ class DemoClinic implements EncounterRepository, BillingRepository {
     }
     _order(e, item, quantity, instructions: instructions, override: overrideReason);
     return Ok(OrderPlaced(e.orders.last));
+  }
+
+  @override
+  Future<Result<void>> close(String id) async {
+    final e = _encounters[id]!;
+    if (e.diagnoses.isEmpty) return const Err(ValidationFailure('Add a diagnosis before finishing the consultation'));
+    e.closed = true;
+    return const Ok(null);
   }
 
   @override
@@ -172,4 +182,5 @@ class _Enc {
   final orders = <ClinicalOrder>[];
   final charges = <Charge>[];
   final payments = <PaymentRecord>[];
+  bool closed = false;
 }

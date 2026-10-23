@@ -19,14 +19,23 @@ Read first: [`docs/architecture.md`](docs/architecture.md): scope, bounded conte
 make web-demo                 # Flutter app with demo data, no backend → http://localhost:8080
 
 # Real stack (Neon dev DB; connection strings live in the gitignored .env)
-make db-migrate db-seed       # first time only
+make db-migrate db-seed       # safe to re-run; migrates dev + test branches
 make api                      # terminal 1: Go API on :8081
 make web                      # terminal 2: app on :8080, signed in as front desk
 AS=doctor-1 make web          # …or as another role: front-desk-1, doctor-1, nurse-1, billing-1, admin-1
 make test
 ```
 
-Payments use an auto-approving sandbox unless `PAYSTACK_SECRET_KEY` is set (webhook: `POST /webhooks/paystack`).
+Integrations fall back to safe dev defaults when keys are absent:
+
+| Env | Effect |
+|---|---|
+| `PAYSTACK_SECRET_KEY` | Paystack MoMo; webhook `POST /webhooks/paystack` (HMAC-verified) |
+| `HUBTEL_API_ID`, `HUBTEL_API_KEY`, `HUBTEL_POS_SALES_ID`, `HUBTEL_CALLBACK_URL` | Hubtel MoMo; webhook `POST /webhooks/hubtel` |
+| `PAYMENTS_PROVIDER` | `paystack` or `hubtel` when both are configured (default: Paystack) |
+| `HUBTEL_SMS_CLIENT_ID`, `HUBTEL_SMS_CLIENT_SECRET`, `SMS_SENDER_ID` | Real SMS; otherwise messages are logged and recorded in `sms_messages` |
+
+No keys → sandbox payments (auto-approve) and log-only SMS.
 
 `.env` needs `DATABASE_URL` (pooled), `DATABASE_LISTEN_URL` (direct, for LISTEN/NOTIFY), `AUTH_MODE=dev`, `PORT=8081`.
 

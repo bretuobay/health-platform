@@ -39,6 +39,8 @@ type Store interface {
 	History(ctx context.Context, patientID string, limit int) ([]HistoryEntry, error)
 	SearchICD(ctx context.Context, q string, limit int) ([]Diagnosis, error)
 	Catalog(ctx context.Context, kind OrderKind, q string, limit int) ([]CatalogItem, error)
+	DiagnosisCount(ctx context.Context, id ID) (int, error)
+	Close(ctx context.Context, id ID, by string, at time.Time) error
 	Emit(ctx context.Context, typ string, payload any) error
 	Audit(ctx context.Context, e audit.Event) error
 }
@@ -195,6 +197,35 @@ func (s *Service) write(ctx context.Context, id ID, what string, fn func(Store, 
 			return err
 		}
 		return st.Audit(ctx, audit.Event{Action: audit.ActionUpdate, Resource: "encounter." + what, SubjectID: e.PatientID,
+			Meta: map[string]any{"encounter_id": id}})
+	})
+}
+
+// Close finishes the consultation. The queue learns via encounter.closed.
+func (s *Service) Close(ctx context.Context, id ID) error {
+	p, err := tenant.From(ctx)
+	if err != nil {
+		return err
+	}
+	return s.uow.InTx(ctx, func(st Store) error {
+		e, err := st.Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		n, err := st.DiagnosisCount(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := CanClose(e, n); err != nil {
+			return err
+		}
+		if err := st.Close(ctx, id, string(p.StaffID), s.now()); err != nil {
+			return err
+		}
+		if err := st.Emit(ctx, EventClosed, Closed{EncounterID: string(id), PatientID: e.PatientID, TokenID: e.TokenID}); err != nil {
+			return err
+		}
+		return st.Audit(ctx, audit.Event{Action: audit.ActionUpdate, Resource: "encounter.close", SubjectID: e.PatientID,
 			Meta: map[string]any{"encounter_id": id}})
 	})
 }

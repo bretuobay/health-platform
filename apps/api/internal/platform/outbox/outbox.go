@@ -85,24 +85,25 @@ func (r *Relay) processOne(ctx context.Context) (bool, error) {
 	var e Event
 	var handlerErr error
 	err := pgx.BeginFunc(ctx, r.Pool.Pool, func(tx pgx.Tx) error {
+		// Claim only types this relay can handle. An instance that doesn't know a
+		// type (older build mid-deploy) must leave it for one that does, never
+		// mark it processed.
 		err := tx.QueryRow(ctx, `select id, tenant_id, type, payload from outbox_events
-			where processed_at is null and attempts < $1 order by id limit 1 for update skip locked`, maxAttempts).
+			where processed_at is null and attempts < $1 and type = any($2)
+			order by id limit 1 for update skip locked`, maxAttempts, r.types()).
 			Scan(&e.ID, &e.TenantID, &e.Type, &e.Payload)
 		if err != nil {
 			return err
 		}
-		h, ok := r.Handlers[e.Type]
-		if ok {
-			if _, err := tx.Exec(ctx, "set local role nkwa_app"); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, "select set_config('app.tenant_id', $1, true)", string(e.TenantID)); err != nil {
-				return err
-			}
-			hctx := tenant.With(ctx, tenant.Principal{TenantID: e.TenantID})
-			if handlerErr = h(hctx, tx, e); handlerErr != nil {
-				return handlerErr
-			}
+		if _, err := tx.Exec(ctx, "set local role nkwa_app"); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "select set_config('app.tenant_id', $1, true)", string(e.TenantID)); err != nil {
+			return err
+		}
+		hctx := tenant.With(ctx, tenant.Principal{TenantID: e.TenantID})
+		if handlerErr = r.Handlers[e.Type](hctx, tx, e); handlerErr != nil {
+			return handlerErr
 		}
 		_, err = tx.Exec(ctx, `update outbox_events set processed_at = now(), attempts = attempts + 1 where id = $1`, e.ID)
 		return err
@@ -120,6 +121,14 @@ func (r *Relay) processOne(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+func (r *Relay) types() []string {
+	ts := make([]string, 0, len(r.Handlers))
+	for t := range r.Handlers {
+		ts = append(ts, t)
+	}
+	return ts
 }
 
 // Drain processes pending events until none remain (tests, ops scripts).

@@ -23,6 +23,11 @@ final class NetworkFailure extends Failure {
   const NetworkFailure([super.message = 'No connection. Your work is saved and will sync.']);
 }
 
+/// Not an error for the user: the write is saved on the device and will sync.
+final class QueuedOffline extends Failure {
+  const QueuedOffline([super.message = 'Saved on this device. It will sync when the connection is back.']);
+}
+
 final class ValidationFailure extends Failure {
   const ValidationFailure(super.message);
 }

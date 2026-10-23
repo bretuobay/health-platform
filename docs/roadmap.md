@@ -14,8 +14,14 @@ Status 2026-10-23. Maps the PRD's P0/P1/P2 modules to build phases. Phase 0 is d
 ## Phase 1: "Doctor can see a patient end to end" (OPD journey 1, steps 3–4)
 
 **Status 2026-10-23: exit criteria met** on the Neon dev DB (walk-in → token → vitals/note/ICD-10/orders → auto-charges with NHIS/cash split → allergy block → MoMo sandbox payment → zero balance).
-Done: 1 (seed, Makefile, CI, DB integration tests), 2, 3, 4, 5 (consult + billing screens).
-**Remaining:** offline outbox in Flutter; live Paystack test-key run; Hubtel adapter; close-encounter flow; SMS receipt.
+Done: 1 (seed, Makefile, CI, DB integration tests), 2, 3, 4, 5 (consult + billing screens), plus:
+close-consultation (diagnosis required, token auto-done via `encounter.closed`), patient SMS (token issued with
+position/ETA, "your turn, Room N", payment receipt) via a `notify` context with an SMS log, Hubtel payments + SMS
+adapters behind the same ports, and the Flutter offline outbox (registration + vitals, device UUIDv7, survives
+restarts, parks server rejections for review).
+**Needs your credentials to verify live:** Paystack test keys, Hubtel payment + SMS keys. Adapters follow the
+documented APIs but have not been exercised against the real services.
+**Known limits:** issuing a queue token still needs the network; Hubtel callbacks are unsigned (IP-allowlist + status check TODO).
 
 Goal: the PRD's outpatient journey works with no paper and no re-keying, from token to a paid bill. This proves the most important cross-context seam: **order placed → charge created**.
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/billing"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/encounter"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/notify"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/patient"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/auth"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/db"
@@ -64,13 +65,20 @@ func run() error {
 	queues := queue.NewService(queue.PostgresUoW{Pool: pool}, time.Now, accra)
 	encounters := encounter.NewService(encounter.PostgresUoW{Pool: pool}, time.Now)
 	bills := &billing.Service{Pool: pool, Provider: newPaymentProvider()}
+	notifier := &notify.Notifier{Sender: newSMSSender()}
 
 	// Outbox relay: encounter.order_placed → billing charge. Woken by NOTIFY, polls as fallback.
 	outboxWake := db.NewListener()
 	go outboxWake.Run(ctx, listenPool, "nkwa_outbox")
 	wake, _ := outboxWake.Subscribe("")
 	relay := &outbox.Relay{Pool: pool, Wake: wake, Interval: 5 * time.Second,
-		Handlers: map[string]outbox.Handler{encounter.EventOrderPlaced: billing.HandleOrderPlaced}}
+		Handlers: map[string]outbox.Handler{
+			encounter.EventOrderPlaced:    billing.HandleOrderPlaced,
+			encounter.EventClosed:         queue.HandleEncounterClosed,
+			queue.EventTokenIssued:        notifier.TokenIssued,
+			queue.EventTokenCalled:        notifier.TokenCalled,
+			billing.EventPaymentSucceeded: notifier.PaymentSucceeded,
+		}}
 	go relay.Run(ctx)
 
 	r := chi.NewRouter()
@@ -88,6 +96,9 @@ func run() error {
 	})
 	if secret := os.Getenv("PAYSTACK_SECRET_KEY"); secret != "" {
 		r.Post("/webhooks/paystack", billing.PaystackWebhook(bills, secret))
+	}
+	if os.Getenv("HUBTEL_API_ID") != "" {
+		r.Post("/webhooks/hubtel", billing.HubtelWebhook(bills))
 	}
 
 	srv := &http.Server{Addr: ":" + env("PORT", "8080"), Handler: r, ReadHeaderTimeout: 5 * time.Second}
@@ -112,12 +123,35 @@ func newVerifier(ctx context.Context) (auth.Verifier, error) {
 	return auth.NewJWKSVerifier(ctx, mustEnv("AUTH_JWKS_URL"), mustEnv("AUTH_ISSUER"), os.Getenv("AUTH_AUDIENCE"))
 }
 
+// newPaymentProvider picks the provider: PAYMENTS_PROVIDER=paystack|hubtel,
+// defaulting to whichever has keys (Paystack first), else the sandbox.
 func newPaymentProvider() billing.Provider {
-	if key := os.Getenv("PAYSTACK_SECRET_KEY"); key != "" {
-		return &billing.Paystack{SecretKey: key, BaseURL: env("PAYSTACK_BASE_URL", "https://api.paystack.co")}
+	paystackKey, hubtelID := os.Getenv("PAYSTACK_SECRET_KEY"), os.Getenv("HUBTEL_API_ID")
+	choice := os.Getenv("PAYMENTS_PROVIDER")
+	if choice == "" && paystackKey != "" {
+		choice = "paystack"
+	} else if choice == "" && hubtelID != "" {
+		choice = "hubtel"
 	}
-	slog.Warn("PAYSTACK_SECRET_KEY unset: payments use the sandbox provider (auto-approve)")
+	switch choice {
+	case "paystack":
+		return &billing.Paystack{SecretKey: mustEnv("PAYSTACK_SECRET_KEY"), BaseURL: env("PAYSTACK_BASE_URL", "https://api.paystack.co")}
+	case "hubtel":
+		return &billing.Hubtel{APIID: mustEnv("HUBTEL_API_ID"), APIKey: mustEnv("HUBTEL_API_KEY"),
+			POSSalesID: mustEnv("HUBTEL_POS_SALES_ID"), CallbackURL: mustEnv("HUBTEL_CALLBACK_URL"),
+			BaseURL: env("HUBTEL_BASE_URL", "https://rmp.hubtel.com")}
+	}
+	slog.Warn("no payment provider keys: payments use the sandbox provider (auto-approve)")
 	return billing.Sandbox{}
+}
+
+func newSMSSender() notify.Sender {
+	if id := os.Getenv("HUBTEL_SMS_CLIENT_ID"); id != "" {
+		return &notify.HubtelSMS{ClientID: id, ClientSecret: mustEnv("HUBTEL_SMS_CLIENT_SECRET"),
+			SenderID: env("SMS_SENDER_ID", "NkwaHealth")}
+	}
+	slog.Warn("HUBTEL_SMS_CLIENT_ID unset: SMS are logged, not sent")
+	return notify.LogSender{}
 }
 
 func env(k, def string) string {

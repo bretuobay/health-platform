@@ -35,6 +35,7 @@ func toDTO(p Patient) patientDTO {
 }
 
 type registerReq struct {
+	ID                 string `json:"id"` // optional client-generated UUID (offline sync)
 	GivenName          string `json:"givenName"`
 	OtherNames         string `json:"otherNames"`
 	FamilyName         string `json:"familyName"`
@@ -52,7 +53,7 @@ type registerReq struct {
 // toRegistration parses identifiers; empty optional fields stay empty.
 func (q registerReq) toRegistration() (Registration, error) {
 	var errs []error
-	r := Registration{GivenName: q.GivenName, OtherNames: q.OtherNames, FamilyName: q.FamilyName,
+	r := Registration{ClientID: ID(q.ID), GivenName: q.GivenName, OtherNames: q.OtherNames, FamilyName: q.FamilyName,
 		Sex: q.Sex, EmergencyName: q.EmergencyName}
 	d, err := time.Parse(time.DateOnly, q.BirthDate)
 	errs = append(errs, err)

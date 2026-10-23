@@ -61,11 +61,31 @@ class ConsultViewModel extends ChangeNotifier {
 
   Future<bool> saveVitals(Vitals v) async {
     if (v.isEmpty) return false;
-    return _save(() => _encounters.recordVitals(encounterId, v), onOk: (flags) {
-      lastFlags = flags;
-      toast = flags.isEmpty ? 'Vitals saved' : 'Vitals saved with ${flags.length} alert(s)';
-    });
+    saving = true;
+    notifyListeners();
+    final r = await _encounters.recordVitals(encounterId, v);
+    saving = false;
+    switch (r) {
+      case Ok(value: final flags):
+        lastFlags = flags;
+        toast = flags.isEmpty ? 'Vitals saved' : 'Vitals saved with ${flags.length} alert(s)';
+        await load();
+        return true;
+      case Err(failure: final QueuedOffline q):
+        toast = q.message; // charting continues offline
+        notifyListeners();
+        return true;
+      case Err(failure: final f):
+        failure = f;
+        notifyListeners();
+        return false;
+    }
   }
+
+  bool get canFinish => (summary?.encounter.isOpen ?? false) && (summary?.diagnoses.isNotEmpty ?? false);
+
+  /// Finishes the consultation; the queue token is marked done server-side.
+  Future<bool> finish() async => _save(() => _encounters.close(encounterId), onOk: (_) => toast = 'Consultation finished');
 
   Future<bool> saveNote(Map<String, String> body) async {
     if (body.values.every((v) => v.trim().isEmpty)) return false;

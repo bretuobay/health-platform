@@ -56,3 +56,16 @@ func TestCheckAllergy(t *testing.T) {
 		t.Fatal("labs never conflict")
 	}
 }
+
+func TestCanClose(t *testing.T) {
+	open := Encounter{Status: StatusOpen}
+	if err := CanClose(open, 0); !errors.Is(err, ErrInvalid) {
+		t.Error("closing without a diagnosis must fail (NHIS rejects undiagnosed claims)")
+	}
+	if err := CanClose(open, 1); err != nil {
+		t.Errorf("open + diagnosis should close: %v", err)
+	}
+	if err := CanClose(Encounter{Status: StatusClosed}, 1); !errors.Is(err, ErrClosed) {
+		t.Error("closing twice must fail")
+	}
+}

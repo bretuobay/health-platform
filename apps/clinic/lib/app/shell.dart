@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:nkwa_core/nkwa_core.dart';
 import 'package:nkwa_ui/nkwa_ui.dart';
 
 import 'app_scope.dart';
@@ -39,6 +40,7 @@ class AppShell extends StatelessWidget {
           child: Text('Demo mode: sample patients, nothing is saved',
               textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: p.primary)),
         ),
+      if (scope.outbox case final outbox?) _SyncStatus(outbox),
       Expanded(child: child),
     ]);
 
@@ -99,4 +101,66 @@ class _Nav extends StatelessWidget {
             },
           ),
       ]);
+}
+
+/// Offline banner + pending-sync sheet. Hidden when everything is synced.
+class _SyncStatus extends StatelessWidget {
+  const _SyncStatus(this.outbox);
+  final OfflineOutbox outbox;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<PendingWrite>>(
+        stream: outbox.changes,
+        initialData: outbox.items,
+        builder: (context, snap) {
+          final items = snap.data ?? const [];
+          if (items.isEmpty) return const SizedBox.shrink();
+          final attention = items.where((w) => w.state == PendingState.needsAttention).length;
+          return InkWell(
+            onTap: () => _showSheet(context),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(NkwaSpace.md, NkwaSpace.sm, NkwaSpace.md, 0),
+              child: attention > 0
+                  ? Container(
+                      padding: const EdgeInsets.all(NkwaSpace.s3),
+                      decoration: BoxDecoration(
+                        color: context.ui.dangerSubtle,
+                        borderRadius: BorderRadius.circular(NkwaRadius.md),
+                        border: Border.all(color: context.ui.danger.withValues(alpha: .2)),
+                      ),
+                      child: Row(children: [
+                        Icon(Icons.sync_problem, size: 18, color: context.ui.danger),
+                        const SizedBox(width: NkwaSpace.sm),
+                        Expanded(child: Text('$attention offline change(s) need review. Tap to see them.')),
+                      ]),
+                    )
+                  : OfflineBanner(pending: outbox.queued),
+            ),
+          );
+        },
+      );
+
+  void _showSheet(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        builder: (c) => StreamBuilder<List<PendingWrite>>(
+          stream: outbox.changes,
+          initialData: outbox.items,
+          builder: (c, snap) => ListView(padding: const EdgeInsets.all(NkwaSpace.md), children: [
+            Row(children: [
+              Expanded(child: Text('Waiting to sync', style: Theme.of(c).textTheme.titleMedium)),
+              TextButton.icon(onPressed: outbox.flush, icon: const Icon(Icons.sync), label: const Text('Retry now')),
+            ]),
+            for (final w in snap.data ?? const <PendingWrite>[])
+              ListTile(
+                leading: Icon(w.state == PendingState.queued ? Icons.schedule : Icons.error_outline,
+                    color: w.state == PendingState.queued ? c.ui.mutedForeground : c.ui.danger),
+                title: Text(w.label),
+                subtitle: Text(w.error ?? 'Saved ${TimeOfDay.fromDateTime(w.createdAt).format(c)}'),
+                trailing: w.state == PendingState.needsAttention
+                    ? TextButton(onPressed: () => outbox.discard(w.id), child: const Text('Dismiss'))
+                    : null,
+              ),
+          ]),
+        ),
+      );
 }

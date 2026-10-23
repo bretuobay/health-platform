@@ -1,4 +1,5 @@
 import 'api_client.dart';
+import 'offline.dart';
 import 'clinical.dart';
 import 'result.dart';
 
@@ -27,6 +28,7 @@ abstract interface class EncounterRepository {
       {int quantity = 1, String? instructions, String? overrideReason});
   Future<Result<List<Diagnosis>>> searchIcd10(String q);
   Future<Result<List<CatalogItem>>> catalog({OrderKind? kind, String q = ''});
+  Future<Result<void>> close(String encounterId);
 }
 
 abstract interface class BillingRepository {
@@ -42,8 +44,9 @@ Result<T> _map<T>(Result<ApiResponse> r, T Function(Map<String, dynamic>) f) => 
     };
 
 class HttpEncounterRepository implements EncounterRepository {
-  HttpEncounterRepository(this._api);
+  HttpEncounterRepository(this._api, {this.outbox});
   final ApiClient _api;
+  final OfflineOutbox? outbox;
 
   @override
   Future<Result<Encounter>> open({required String patientId, String? tokenId}) async =>
@@ -53,10 +56,18 @@ class HttpEncounterRepository implements EncounterRepository {
   Future<Result<EncounterSummary>> summary(String id) async =>
       _map(await _api.get('v1/encounters/$id'), EncounterSummary.fromJson);
 
+  /// Bedside charting must work offline: vitals carry a device id and queue on failure.
   @override
-  Future<Result<List<VitalsFlag>>> recordVitals(String id, Vitals v) async =>
-      _map(await _api.post('v1/encounters/$id/vitals', v.toJson()),
-          (b) => [for (final f in b['flags'] as List) VitalsFlag.fromJson(f as Map<String, dynamic>)]);
+  Future<Result<List<VitalsFlag>>> recordVitals(String id, Vitals v) async {
+    final body = {...v.toJson(), 'id': uuidV7()};
+    final path = 'v1/encounters/$id/vitals';
+    return switch (await _api.post(path, body)) {
+      Err(failure: NetworkFailure()) when outbox != null => await outbox!
+          .enqueue(PendingWrite(id: body['id']! as String, label: 'Vitals', path: path, body: body, createdAt: DateTime.now()))
+          .then((_) => const Err<List<VitalsFlag>>(QueuedOffline())),
+      final r => _map(r, (b) => [for (final f in b['flags'] as List) VitalsFlag.fromJson(f as Map<String, dynamic>)]),
+    };
+  }
 
   @override
   Future<Result<void>> addNote(String id, Map<String, String> body) async =>
@@ -80,6 +91,9 @@ class HttpEncounterRepository implements EncounterRepository {
         Ok(:final value) => Ok(OrderPlaced(ClinicalOrder.fromJson(value.body))),
         Err(:final failure) => Err(failure),
       };
+
+  @override
+  Future<Result<void>> close(String id) async => _map(await _api.post('v1/encounters/$id/close'), (_) {});
 
   @override
   Future<Result<List<Diagnosis>>> searchIcd10(String q) async => _map(await _api.get('v1/reference/icd10', {'q': q}),

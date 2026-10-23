@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -80,9 +81,11 @@ func (s pgStore) Get(ctx context.Context, id ID) (Encounter, error) {
 
 func (s pgStore) InsertVitals(ctx context.Context, id ID, v Vitals) error {
 	p, _ := tenant.From(ctx)
-	_, err := s.tx.Exec(ctx, `insert into vitals (tenant_id, encounter_id, recorded_by, recorded_at,
-		systolic, diastolic, pulse, temp_c, resp_rate, spo2, weight_kg) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		p.TenantID, id, v.RecordedBy, v.RecordedAt, v.Systolic, v.Diastolic, v.Pulse, v.TempC, v.RespRate, v.SpO2, v.WeightKg)
+	_, err := s.tx.Exec(ctx, `insert into vitals (id, tenant_id, encounter_id, recorded_by, recorded_at,
+		systolic, diastolic, pulse, temp_c, resp_rate, spo2, weight_kg)
+		values (coalesce(nullif($12,'')::uuid, gen_random_uuid()),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		on conflict (id) do nothing`, // offline replay is a no-op
+		p.TenantID, id, v.RecordedBy, v.RecordedAt, v.Systolic, v.Diastolic, v.Pulse, v.TempC, v.RespRate, v.SpO2, v.WeightKg, v.ID)
 	return err
 }
 
@@ -252,6 +255,17 @@ func (s pgStore) Catalog(ctx context.Context, kind OrderKind, q string, limit in
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (CatalogItem, error) { return scanItem(r) })
+}
+
+func (s pgStore) DiagnosisCount(ctx context.Context, id ID) (int, error) {
+	var n int
+	err := s.tx.QueryRow(ctx, `select count(*) from diagnoses where encounter_id = $1`, id).Scan(&n)
+	return n, err
+}
+
+func (s pgStore) Close(ctx context.Context, id ID, by string, at time.Time) error {
+	_, err := s.tx.Exec(ctx, `update encounters set status = 'closed', closed_at = $2, closed_by = $3 where id = $1`, id, at, by)
+	return err
 }
 
 func (s pgStore) Emit(ctx context.Context, typ string, payload any) error {

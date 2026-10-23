@@ -29,6 +29,12 @@ void main() {
     expect(vm.pendingAllergy?.item.code, 'DRG-AMX');
     vm.cancelAllergy();
 
+    expect(vm.canFinish, isFalse, reason: 'no diagnosis yet');
+    await vm.addDiagnosis(const Diagnosis('A01.0', 'Typhoid fever'));
+    expect(vm.canFinish, isTrue);
+    expect(await vm.finish(), isTrue);
+    expect(vm.summary!.encounter.isOpen, isFalse);
+
     final bill = (await clinic.bill(enc.id) as Ok<Bill>).value;
     expect(bill.charges.map((c) => c.description), ['GP consultation', 'Widal test']);
     expect(bill.nhisTotal.value, 4500); // consultation via NHIS

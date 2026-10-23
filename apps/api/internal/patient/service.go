@@ -50,6 +50,14 @@ func (s *Service) Register(ctx context.Context, r Registration, confirmNew bool)
 	}
 	var out Patient
 	err := s.uow.InTx(ctx, func(st Store) error {
+		if r.ClientID != "" { // offline replay: already synced → same answer
+			if p, err := st.Get(ctx, r.ClientID); err == nil {
+				out = p
+				return nil
+			} else if !errors.Is(err, ErrNotFound) {
+				return err
+			}
+		}
 		cands, err := st.Candidates(ctx, r)
 		if err != nil {
 			return err

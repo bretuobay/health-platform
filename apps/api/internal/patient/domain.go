@@ -115,6 +115,9 @@ var (
 
 // Registration is the validated input for creating a patient.
 type Registration struct {
+	// ClientID is set by offline-capable clients (UUIDv7 generated on device),
+	// making a replayed registration idempotent.
+	ClientID                          ID
 	GivenName, OtherNames, FamilyName string
 	Sex                               Sex
 	BirthDate                         BirthDate

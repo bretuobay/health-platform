@@ -40,6 +40,10 @@ class ConsultView extends StatelessWidget {
           return ListView(padding: const EdgeInsets.all(NkwaSpace.lg), children: [
             _PatientBanner(vm),
             const SizedBox(height: NkwaSpace.md),
+            if (vm.failure case final f?) ...[
+              Text(f.message, style: TextStyle(color: context.ui.danger)),
+              const SizedBox(height: NkwaSpace.md),
+            ],
             if (wide)
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(child: column(left)),
@@ -48,6 +52,7 @@ class ConsultView extends StatelessWidget {
               ])
             else
               column([...left, ...right]),
+            _FinishBar(vm),
           ]);
         },
       );
@@ -86,6 +91,40 @@ class ConsultView extends StatelessWidget {
     } else {
       vm.cancelAllergy();
     }
+  }
+}
+
+class _FinishBar extends StatelessWidget {
+  const _FinishBar(this.vm);
+  final ConsultViewModel vm;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = vm.summary!.encounter.isOpen;
+    if (!open) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(NkwaSpace.md),
+          child: Row(children: [
+            Icon(Icons.check_circle, color: context.ui.success),
+            const SizedBox(width: NkwaSpace.sm),
+            const Expanded(child: Text('Consultation finished. The patient can go to billing and pharmacy.')),
+            FilledButton(onPressed: () => context.go('/worklist'), child: const Text('Next patient')),
+          ]),
+        ),
+      );
+    }
+    return Row(children: [
+      Expanded(
+        child: Text(vm.canFinish ? 'Orders are on the bill automatically.' : 'Add a diagnosis to finish (required for NHIS claims).',
+            style: Theme.of(context).textTheme.bodySmall),
+      ),
+      FilledButton.icon(
+        onPressed: vm.canFinish && !vm.saving ? vm.finish : null,
+        icon: const Icon(Icons.task_alt),
+        label: const Text('Finish consultation'),
+      ),
+    ]);
   }
 }
 

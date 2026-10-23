@@ -1,4 +1,6 @@
 import 'api_client.dart';
+import 'offline.dart';
+import 'validators.dart';
 import 'models.dart';
 import 'result.dart';
 
@@ -37,8 +39,9 @@ abstract interface class QueueRepository {
 }
 
 class HttpPatientRepository implements PatientRepository {
-  HttpPatientRepository(this._api);
+  HttpPatientRepository(this._api, {this.outbox});
   final ApiClient _api;
+  final OfflineOutbox? outbox;
 
   @override
   Future<Result<List<Patient>>> search(String query) async => switch (await _api.get('v1/patients', {'q': query})) {
@@ -55,14 +58,30 @@ class HttpPatientRepository implements PatientRepository {
       };
 
   @override
-  Future<Result<RegisterOutcome>> register(Registration r, {bool confirmNew = false}) async =>
-      switch (await _api.post('v1/patients', r.toJson(confirmNew: confirmNew))) {
-        Ok(:final value) when value.status == 409 => Ok(PossibleDuplicates([
-            for (final m in value.body['matches'] as List) DuplicateMatch.fromJson(m as Map<String, dynamic>),
-          ])),
-        Ok(:final value) => Ok(Registered(Patient.fromJson(value.body))),
-        Err(:final failure) => Err(failure),
-      };
+  Future<Result<RegisterOutcome>> register(Registration r, {bool confirmNew = false}) async {
+    final id = uuidV7(); // same id on every retry → the server registers once
+    final body = r.toJson(confirmNew: confirmNew, id: id);
+    switch (await _api.post('v1/patients', body)) {
+      case Ok(:final value) when value.status == 409:
+        return Ok(PossibleDuplicates([
+          for (final m in value.body['matches'] as List) DuplicateMatch.fromJson(m as Map<String, dynamic>),
+        ]));
+      case Ok(:final value):
+        return Ok(Registered(Patient.fromJson(value.body)));
+      case Err(failure: NetworkFailure()) when outbox != null:
+        await outbox!.enqueue(PendingWrite(id: id, label: 'New patient: ${r.givenName} ${r.familyName}',
+            path: 'v1/patients', body: body, createdAt: DateTime.now()));
+        return Ok(Registered(Patient(
+          id: id, mrn: 'Pending sync', fullName: '${r.givenName} ${r.otherNames} ${r.familyName}'.replaceAll(RegExp(r'\s+'), ' ').trim(),
+          givenName: r.givenName, otherNames: r.otherNames, familyName: r.familyName, sex: r.sex, birthDate: r.birthDate,
+          birthDateEstimated: r.birthDateEstimated, phone: normalizeGhanaPhone(r.phone) ?? r.phone,
+          ghanaCard: r.ghanaCard.isEmpty ? null : r.ghanaCard, nhisNumber: r.nhisNumber.isEmpty ? null : r.nhisNumber,
+          pendingSync: true,
+        )));
+      case Err(:final failure):
+        return Err(failure);
+    }
+  }
 }
 
 class HttpQueueRepository implements QueueRepository {

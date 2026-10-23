@@ -27,6 +27,7 @@ func toDTO(e Encounter) encounterDTO {
 }
 
 type vitalsDTO struct {
+	ID         string   `json:"id,omitempty"`
 	Systolic   *int     `json:"systolic,omitempty"`
 	Diastolic  *int     `json:"diastolic,omitempty"`
 	Pulse      *int     `json:"pulse,omitempty"`
@@ -39,7 +40,7 @@ type vitalsDTO struct {
 }
 
 func (d vitalsDTO) toDomain() Vitals {
-	return Vitals{Systolic: d.Systolic, Diastolic: d.Diastolic, Pulse: d.Pulse, TempC: d.TempC,
+	return Vitals{ID: d.ID, Systolic: d.Systolic, Diastolic: d.Diastolic, Pulse: d.Pulse, TempC: d.TempC,
 		RespRate: d.RespRate, SpO2: d.SpO2, WeightKg: d.WeightKg}
 }
 
@@ -48,7 +49,7 @@ func vitalsToDTO(v Vitals) vitalsDTO {
 	if flags == nil {
 		flags = []Flag{}
 	}
-	return vitalsDTO{v.Systolic, v.Diastolic, v.Pulse, v.TempC, v.RespRate, v.SpO2, v.WeightKg,
+	return vitalsDTO{v.ID, v.Systolic, v.Diastolic, v.Pulse, v.TempC, v.RespRate, v.SpO2, v.WeightKg,
 		v.RecordedAt.Format(time.RFC3339), flags}
 }
 
@@ -159,6 +160,13 @@ func Routes(svc *Service) func(chi.Router) {
 			}
 			httpx.JSON(w, http.StatusOK, map[string]any{"encounter": toDTO(s.Encounter), "allergies": allergies,
 				"vitals": vs, "notes": ns, "diagnoses": diagnosesToDTO(s.Diagnoses), "orders": os})
+		})
+		r.With(write).Post("/{id}/close", func(w http.ResponseWriter, req *http.Request) {
+			if err := svc.Close(req.Context(), ID(chi.URLParam(req, "id"))); err != nil {
+				writeErr(w, err)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 		})
 		r.With(write).Post("/{id}/vitals", func(w http.ResponseWriter, req *http.Request) {
 			var body vitalsDTO

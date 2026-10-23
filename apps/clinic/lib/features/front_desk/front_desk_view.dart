@@ -144,7 +144,9 @@ class _PatientTile extends StatelessWidget {
                     style: t.bodyMedium),
                 const SizedBox(height: NkwaSpace.xs),
                 Wrap(spacing: NkwaSpace.xs, runSpacing: NkwaSpace.xs, children: [
-                  StatusPill(p.mrn),
+                  p.pendingSync
+                      ? const StatusPill('Saved offline: syncing', tone: PillTone.warning, icon: Icons.cloud_upload_outlined)
+                      : StatusPill(p.mrn),
                   if (p.nhisNumber != null) const StatusPill('NHIS', tone: PillTone.success, icon: Icons.verified_outlined),
                   if (p.ghanaCard != null) const StatusPill('Ghana Card', tone: PillTone.info),
                 ]),

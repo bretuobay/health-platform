@@ -17,9 +17,12 @@ class Patient {
     this.otherNames = '',
     this.ghanaCard,
     this.nhisNumber,
+    this.pendingSync = false,
   });
 
   final String id, mrn, fullName, givenName, otherNames, familyName, phone;
+  /// Registered offline; the server has not confirmed it yet (MRN is provisional).
+  final bool pendingSync;
   final Sex sex;
   final DateTime birthDate;
   final bool birthDateEstimated;
@@ -71,7 +74,8 @@ class Registration {
   final DateTime birthDate;
   final bool birthDateEstimated;
 
-  Map<String, Object> toJson({bool confirmNew = false}) => {
+  Map<String, Object> toJson({bool confirmNew = false, String? id}) => {
+        'id': ?id,
         'givenName': givenName,
         'otherNames': otherNames,
         'familyName': familyName,

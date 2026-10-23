@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/db"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/outbox"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/tenant"
 )
 
@@ -108,4 +109,8 @@ func (s pgStore) Notify(ctx context.Context, sp ServicePoint) error {
 	}
 	_, err = s.tx.Exec(ctx, `select pg_notify('queue_board', $1)`, fmt.Sprintf("%s/%s/%s", p.TenantID, p.FacilityID, sp))
 	return err
+}
+
+func (s pgStore) Emit(ctx context.Context, typ string, payload any) error {
+	return outbox.Write(ctx, s.tx, typ, payload)
 }

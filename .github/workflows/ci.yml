@@ -28,7 +28,7 @@ jobs:
       - name: Migrate + seed
         env: { DB: "${{ steps.neon.outputs.db_url }}" }
         run: |
-          for f in db/migrations/*.up.sql; do psql "$DB" -v ON_ERROR_STOP=1 -q -f "$f"; done
+          db/migrate.sh "$DB"
           psql "$DB" -v ON_ERROR_STOP=1 -q -f db/seed.sql -f db/seed_reference.sql
       - name: Test
         working-directory: apps/api

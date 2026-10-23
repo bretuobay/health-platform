@@ -140,6 +140,30 @@ func PaystackWebhook(svc *Service, secret string) http.HandlerFunc {
 // Ghana is UTC+0 year-round; facilities carry their own timezone column for later markets.
 var accra = time.FixedZone("Africa/Accra", 0)
 
+// HubtelWebhook settles from Hubtel's callback. Hubtel callbacks are not
+// signed: protect the route with Hubtel's IP allowlist at the load balancer,
+// and (TODO) confirm via the transaction-status API before settling.
+func HubtelWebhook(svc *Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		var ev struct {
+			ResponseCode string `json:"ResponseCode"`
+			Data         struct {
+				ClientReference string `json:"ClientReference"`
+			} `json:"Data"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 1<<20)).Decode(&ev); err != nil || ev.Data.ClientReference == "" {
+			httpx.Error(w, http.StatusBadRequest, "bad payload")
+			return
+		}
+		if err := svc.Settle(req.Context(), ev.Data.ClientReference, ev.ResponseCode == "0000"); err != nil && !IsNotFound(err) {
+			slog.Error("hubtel settle", "ref", ev.Data.ClientReference, "err", err)
+			httpx.Error(w, http.StatusInternalServerError, "retry")
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
 func writeErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrInvalid):
