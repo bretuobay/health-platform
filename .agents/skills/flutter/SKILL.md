@@ -50,9 +50,6 @@ Every flutter-* skill expands on this. When a rule seems to conflict with a task
 
 The code works, and tests pass. These gaps from the target are known; fix them when you touch the area, or in a dedicated refactor.
 
-1. **Mutable public ViewModel fields.** Example: `LabViewModel.items`, `selected`, `busy`, `failure`, `toast`. The target is a single immutable state object per screen (see `flutter-architecture`).
-2. **ViewModels start work in their constructor** (`refresh()` in `LabViewModel(...)`). The target is an explicit `load()` called by the screen, so the VM can be constructed in tests without side effects.
-3. **One-shot UI events (`toast`) are stored as state and consumed with `takeToast()`.** The target is a separate event stream or callback (see `flutter-ui`).
 4. **`AppScope` is one service bag** holding every repository. The target is per-feature dependencies, so a feature declares only what it uses.
 5. **Demo data lives inside `apps/clinic/lib/data/`**, as a 758-line `demo_clinic.dart`. The target is fakes in a shared `nkwa_testing`/`nkwa_demo` package, reused by tests, demo mode and the patient app.
 6. **Features are folders in one app package.** A split into feature packages is a *decide-and-flag* item (see `flutter-architecture`).

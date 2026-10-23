@@ -24,7 +24,6 @@ Screens render immutable state, send intents up, and stay usable on a shared war
    - For post-frame work use `WidgetsBinding.instance.addPostFrameCallback` sparingly.
 3. **One-shot events are not state.** Snackbars, navigation and dialogs after an action are triggered from the intent's result (`final ok = await vm.pay(); if (ok && context.mounted) ...`) or from a `Stream` of events the screen listens to.
    - Never render them from a field that `build` reads and clears.
-   - The current `takeToast()` is drift (see the `flutter` skill).
 4. **Always check `context.mounted` after an `await`,** before using the context.
 5. **Status is an icon plus a label,** using `StatusPill` and its `PillTone` mapping. Never colour alone, and never a raw enum name (`b.status.name` in UI text is drift).
 6. **Accessibility is tested** (see `flutter-testing`):

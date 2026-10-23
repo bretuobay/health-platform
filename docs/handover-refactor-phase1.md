@@ -111,13 +111,13 @@ Drafts the user is typing (lab result values, SOAP fields) can stay as an unmodi
 
 ## 7. Done when
 
-- [ ] Every ViewModel in §3 exposes a single read-only `state`, has no public mutable fields, and does no I/O in its constructor.
-- [ ] `grep -rn "takeToast\|toast" apps/*/lib` returns nothing (apart from comments, if you must).
-- [ ] `grep -rn "package:flutter/material" apps/*/lib/features/**/*view_model*.dart` returns nothing.
-- [ ] Each refactored ViewModel has a unit test that needs no widgets.
-- [ ] `make test` is green, and the flow tests are unchanged (or listed in the commits).
-- [ ] Screenshots of lab, pharmacy, consult and the patient home tab are reviewed with no visual change.
-- [ ] The drift list and `docs/architecture.md` are updated, with one closing commit.
+- [x] Every ViewModel in §3 exposes a single read-only `state`, has no public mutable fields, and does no I/O in its constructor.
+- [x] `grep -rn "takeToast\|toast" apps/*/lib` returns nothing (apart from comments, if you must).
+- [x] `grep -rn "package:flutter/material" apps/*/lib/features/**/*view_model*.dart` returns nothing.
+- [x] Each refactored ViewModel has a unit test that needs no widgets.
+- [x] `make test` is green, and the flow tests are unchanged (or listed in the commits).
+- [x] Screenshots of lab, pharmacy, consult and the patient home tab are reviewed with no visual change.
+- [x] The drift list and `docs/architecture.md` are updated, with one closing commit.
 
 ## 8. Out of scope (later phases, in order)
 
@@ -129,3 +129,13 @@ Drafts the user is typing (lab result values, SOAP fields) can stay as an unmodi
 - **A flow test fails after a refactor.** Most likely the view no longer calls `load()`, or an outcome isn't awaited before `pumpAndSettle`. Compare with the pilot.
 - **A live stream screen (beds, queue) stops updating.** The subscription moved out of the constructor but isn't started in `load()`, or it's cancelled too early. Keep `dispose()` cancelling it.
 - **You're unsure whether something changes behaviour.** Stop and ask the user; don't guess on clinical screens (consult, ward/MAR, lab verify).
+
+## 10. Completion notes (2026-10-24)
+
+- The lab pilot and all 13 ViewModels in §3 now use immutable state and explicit loading, with outcomes returned to the view. Front desk and session remain intent-driven with no initial I/O.
+- The final inventory audit also found `PrivacyReviewViewModel` embedded in `privacy_review_view.dart`, outside the original table. It follows the same pattern now and lives in `privacy_review_view_model.dart`, with its own unit test.
+- ViewModel tests cover immutable snapshots, action outcomes, failures, delayed refresh timing, offline vitals, stream subscriptions and polling disposal. A consult widget test checks that the allergy prompt opens once and cancellation is reported without replay on rebuild.
+- Existing flow-test edits are limited to ViewModel API access in `phase2_flow_test.dart`, `phase3_flow_test.dart`, `consult_billing_flow_test.dart` and `patient_app_test.dart`. Their widget-flow and clinical assertions are retained. The patient test helper reads `session.state.profiles`.
+- Screenshot review: lab, pharmacy and patient home (light/dark) are byte-identical to the pre-refactor screenshots. Consult desk (light/dark) and phone differ only in the displayed vitals/note timestamps; the layout is unchanged.
+- Final `make test` is green: Go vet/tests, workspace analysis, both shared packages and both apps, including the accessibility suites.
+- Go, `AppScope`, shared UI tokens/theme, demo data and dependencies are unchanged. No remote or deployment is involved.

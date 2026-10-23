@@ -35,7 +35,7 @@ Keep the structure predictable: View → screen ViewModel → (optional use case
 ## Defaults
 
 - **One ViewModel per screen (route).** Reusable widgets get no ViewModel. Create it with `ViewModelBuilder`, which disposes it with the screen.
-- **Screen state is one immutable object** exposed read-only. Target shape (this is migration item 1 in the `flutter` skill):
+- **Screen state is one immutable object** exposed read-only. Shape used by the screens:
 
   ```dart
   sealed class LabState { const LabState(); }
@@ -59,7 +59,7 @@ Keep the structure predictable: View → screen ViewModel → (optional use case
   - Use a sealed class when the states exclude each other (loading, ready, failed).
   - Use a single class with `copyWith` when several flags can be true at once.
   - Keep `ChangeNotifier` plus `ViewModelBuilder`. Don't add Riverpod, Bloc or Provider without a decision entry: the current glue is about 30 lines and fully testable.
-- **ViewModel methods are intents:** `select(item)`, `submit()`, `retry()`. They are `Future<void>` and never throw; failures go into the state.
+- **ViewModel methods are intents:** `select(item)`, `submit()`, `retry()`. They never throw; failures go into the state. Use `Future<void>` for state-only changes, or return an outcome for one-shot messages, dialogs and navigation.
 - **Add a use case only when it earns its place:** it is used by more than one ViewModel, it names a business capability (`CloseConsultation`, `AdmitPatient`), or it coordinates several repositories. A class that forwards one repository call is noise.
 - **Composition over inheritance.** No `BaseViewModel`; extract a small collaborator instead (a `Debouncer`, a `PollingTicker`).
 - **Typed IDs** where mixing them up would be a bug: `extension type PatientId(String value)`, which costs nothing at runtime.
