@@ -34,10 +34,10 @@ class LabViewModel extends ChangeNotifier {
 
   Future<void> load() => refresh();
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool finishAction = false}) async {
     switch (await _lab.worklist()) {
       case Ok(:final value):
-        _emit(state.copyWith(items: value, clearFailure: true, loaded: true));
+        _emit(state.copyWith(items: value, clearFailure: true, loaded: true, busy: finishAction ? false : null));
       case Err(failure: final f):
         _emit(state.copyWith(failure: f, loaded: true));
     }
@@ -87,8 +87,7 @@ class LabViewModel extends ChangeNotifier {
       case Err(failure: final e):
         _emit(state.copyWith(failure: e));
     }
-    _emit(state.copyWith(busy: false));
-    await refresh();
+    await refresh(finishAction: true);
     if (state.selected != null) {
       _emit(state.copyWith(selected: state.items.where((i) => i.orderId == state.selected!.orderId).firstOrNull));
       await _reload();

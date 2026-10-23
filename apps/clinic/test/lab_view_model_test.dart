@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nkwa_clinic/features/lab/lab_view_model.dart';
 import 'package:nkwa_core/nkwa_core.dart';
@@ -41,6 +43,22 @@ void main() {
     expect(vm.state.report, isNull);
   });
 
+  test('an action stays busy until its refreshed worklist is published', () async {
+    final (w, _, _) = await seeded();
+    final repo = _SlowLab(w.ops);
+    final vm = LabViewModel(repo);
+    addTearDown(vm.dispose);
+    await vm.load();
+    await vm.select(vm.state.items.first);
+    repo.pending = Completer<Result<List<LabWorkItem>>>();
+    final collect = vm.collect();
+    await repo.refreshStarted.future;
+    expect(vm.state.busy, isTrue);
+    repo.pending!.complete(await w.ops.worklist());
+    expect(await collect, startsWith('Sample collected.'));
+    expect(vm.state.busy, isFalse);
+  });
+
   test('load failure is exposed without widgets', () async {
     final vm = LabViewModel(_UnavailableLab());
     addTearDown(vm.dispose);
@@ -53,6 +71,24 @@ void main() {
 class _UnavailableLab implements LabRepository {
   @override
   Future<Result<List<LabWorkItem>>> worklist() async => const Err(NetworkFailure());
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+class _SlowLab implements LabRepository {
+  _SlowLab(this.delegate);
+  final LabRepository delegate;
+  Completer<Result<List<LabWorkItem>>>? pending;
+  final refreshStarted = Completer<void>();
+  @override
+  Future<Result<List<LabWorkItem>>> worklist() {
+    if (pending == null) return delegate.worklist();
+    refreshStarted.complete();
+    return pending!.future;
+  }
+  @override
+  Future<Result<LabReport>> report(String id) => delegate.report(id);
+  @override
+  Future<Result<String>> collect(String id, {String specimen = 'blood'}) => delegate.collect(id, specimen: specimen);
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
