@@ -10,11 +10,13 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata" // Africa/Accra without OS tzdata (distroless image)
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/access"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/billing"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/claims"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/encounter"
@@ -27,6 +29,7 @@ import (
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/auth"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/db"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/outbox"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/security"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/portal"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/queue"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/reports"
@@ -68,15 +71,20 @@ func run() error {
 	listener := db.NewListener()
 	go listener.Run(ctx, listenPool, "queue_board")
 
+	// PRD: MFA for all staff. On by default; AUTH_REQUIRE_MFA=false only for local tooling.
+	auth.RequireMFA = env("AUTH_REQUIRE_MFA", "true") == "true"
+	gate := &access.Service{Pool: pool, Now: time.Now}
+
 	patients := patient.NewService(patient.PostgresUoW{Pool: pool}, time.Now)
 	queues := queue.NewService(queue.PostgresUoW{Pool: pool}, time.Now, accra)
 	encounters := encounter.NewService(encounter.PostgresUoW{Pool: pool}, time.Now)
+	encounters.Gate = gate.Check
 	bills := &billing.Service{Pool: pool, Provider: newPaymentProvider()}
 	notifier := &notify.Notifier{Sender: newSMSSender()}
 	labs := &lab.Service{Pool: pool, Now: time.Now}
 	pharm := &pharmacy.Service{Pool: pool, Now: time.Now}
 	claimSvc := &claims.Service{Pool: pool}
-	inpatient := &ipd.Service{Pool: pool, Now: time.Now, Loc: accra}
+	inpatient := &ipd.Service{Pool: pool, Now: time.Now, Loc: accra, Gate: gate.Check}
 	bedBoard := db.NewListener()
 	go bedBoard.Run(ctx, listenPool, "bed_board")
 	go inpatient.RunAccrual(ctx)
@@ -100,14 +108,19 @@ func run() error {
 	go relay.Run(ctx)
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer)
+	r.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer, security.Headers,
+		security.NewLimiter(600, 120).Middleware) // per user/IP: 10 req/s sustained, bursts of 120
 	r.Use(cors.Handler(cors.Options{AllowedOrigins: []string{env("CORS_ORIGIN", "*")},
 		AllowedHeaders: []string{"Authorization", "Content-Type", "X-Nkwa-Tenant"}, AllowedMethods: []string{"GET", "POST", "PATCH"}}))
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	r.Route("/v1", func(r chi.Router) {
 		r.Use(auth.Middleware(verifier, staff.Directory{Pool: pool}))
 		r.Get("/me", staff.Me(staff.Directory{Pool: pool}))
-		r.Route("/patients", patient.Routes(patients))
+		r.Route("/patients", func(r chi.Router) {
+			patient.Routes(patients)(r)
+			access.PatientRoutes(gate)(r)
+		})
+		r.Route("/access", access.Routes(gate))
 		r.Route("/queue", queue.Routes(queues, listener))
 		r.Route("/encounters", encounter.Routes(encounters))
 		r.Route("/reference", encounter.ReferenceRoutes(encounters))
@@ -121,11 +134,11 @@ func run() error {
 	// Patient portal (patient app): phone sessions, own profiles only.
 	r.Route("/portal/v1", func(r chi.Router) {
 		r.Use(portal.Middleware(verifier, pool))
-		r.Route("/", portal.Routes(&portal.Service{Pool: pool, Billing: bills, Queue: queues}))
+		r.Route("/", portal.Routes(&portal.Service{Pool: pool, Billing: bills, Queue: queues, Access: gate}))
 	})
 	// FHIR R4 (read-only), same staff auth; every response is audited as an export.
 	r.Route("/fhir", func(r chi.Router) {
-		r.Use(auth.Middleware(verifier, staff.Directory{Pool: pool}))
+		r.Use(auth.Middleware(verifier, staff.Directory{Pool: pool}), auth.RequireRecentMFA(access.StepUp))
 		r.Route("/", (&fhir.Server{Pool: pool, BaseURL: env("FHIR_BASE_URL", "http://localhost:8081/fhir")}).Routes())
 	})
 	if secret := os.Getenv("PAYSTACK_SECRET_KEY"); secret != "" {

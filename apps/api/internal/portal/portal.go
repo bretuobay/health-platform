@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/access"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/audit"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/billing"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/patient"
@@ -66,6 +67,19 @@ type Service struct {
 	Pool    *db.Pool
 	Billing *billing.Service
 	Queue   *queue.Service
+	Access  *access.Service
+}
+
+// guarded runs h only if the profile belongs to the signed-in phone.
+func (s *Service) guarded(h func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		pid := chi.URLParam(req, "id")
+		if err := s.Pool.InTx(req.Context(), func(tx pgx.Tx) error { return guard(req.Context(), tx, pid) }); err != nil {
+			reply(w, err, nil)
+			return
+		}
+		h(w, req, pid)
+	}
 }
 
 // guard ensures the profile belongs to the signed-in phone.
@@ -329,6 +343,17 @@ func Routes(s *Service) func(chi.Router) {
 			}
 			reply(w, err, map[string]any{"status": p.Status, "reference": p.ProviderRef, "message": msg})
 		})
+
+		r.Get("/profiles/{id}/consents", s.guarded(func(w http.ResponseWriter, req *http.Request, pid string) {
+			access.ConsentGet(s.Access, w, req, pid)
+		}))
+		r.Post("/profiles/{id}/consents", s.guarded(func(w http.ResponseWriter, req *http.Request, pid string) {
+			access.ConsentSet(s.Access, w, req, pid, "patient_app")
+		}))
+		// Right of access: who at the hospital looked at this record.
+		r.Get("/profiles/{id}/access-log", s.guarded(func(w http.ResponseWriter, req *http.Request, pid string) {
+			access.AccessLogHandler(s.Access, w, req, pid)
+		}))
 
 		// Live queue position for today's token (polling; staff screens use SSE).
 		r.Get("/profiles/{id}/queue", func(w http.ResponseWriter, req *http.Request) {

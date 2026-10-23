@@ -171,13 +171,15 @@ func TestPhase2Flow(t *testing.T) {
 	if err := relay.Drain(doctor); err != nil {
 		t.Fatal(err)
 	}
-	list, err := cs.List(doctor, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	i := slices.IndexFunc(list, func(c claims.Claim) bool { return c.EncounterID == string(enc.ID) })
-	if i < 0 {
-		t.Fatal("no claim for the closed NHIS encounter")
+	var list []claims.Claim
+	i := -1
+	if !dbtest.Eventually(t, 10*time.Second, func() bool {
+		_ = relay.Drain(doctor)
+		list, err = cs.List(doctor, "")
+		i = slices.IndexFunc(list, func(c claims.Claim) bool { return c.EncounterID == string(enc.ID) })
+		return err == nil && i >= 0
+	}) {
+		t.Fatalf("no claim for the closed NHIS encounter (err %v)", err)
 	}
 	c := list[i]
 	if c.Status != claims.StatusDraft || !slices.ContainsFunc(c.Issues, func(s string) bool { return strings.Contains(s, "Full blood count") }) {

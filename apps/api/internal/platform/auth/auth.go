@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
@@ -18,7 +19,14 @@ import (
 )
 
 // Identity is what the IdP vouches for.
-type Identity struct{ Subject string }
+type Identity struct {
+	Subject  string
+	MFA      bool      // authenticated with two factors (amr contains otp/totp/webauthn/hwk/mfa)
+	AuthTime time.Time // when the user last authenticated
+}
+
+// mfaMethods are RFC 8176 "amr" values that represent a second factor.
+var mfaMethods = map[string]bool{"mfa": true, "otp": true, "totp": true, "webauthn": true, "hwk": true, "swk": true, "fpt": true}
 
 type Verifier interface {
 	Verify(ctx context.Context, token string) (Identity, error)
@@ -59,8 +67,27 @@ func (v *JWKSVerifier) Verify(_ context.Context, raw string) (Identity, error) {
 	if err != nil || sub == "" {
 		return Identity{}, ErrUnauthenticated
 	}
-	return Identity{Subject: sub}, nil
+	id := Identity{Subject: sub}
+	if claims, ok := tok.Claims.(jwt.MapClaims); ok {
+		if amr, ok := claims["amr"].([]any); ok {
+			for _, m := range amr {
+				if s, ok := m.(string); ok && mfaMethods[s] {
+					id.MFA = true
+				}
+			}
+		}
+		if at, ok := claims["auth_time"].(float64); ok {
+			id.AuthTime = time.Unix(int64(at), 0)
+		} else if iat, err := claims.GetIssuedAt(); err == nil && iat != nil {
+			id.AuthTime = iat.Time
+		}
+	}
+	return id, nil
 }
+
+// RequireMFA, when true, rejects staff sessions without a second factor
+// (PRD: MFA for all staff). Set from AUTH_REQUIRE_MFA.
+var RequireMFA = false
 
 // Middleware authenticates the request and stores the Principal in context.
 func Middleware(v Verifier, dir StaffDirectory) func(http.Handler) http.Handler {
@@ -76,11 +103,17 @@ func Middleware(v Verifier, dir StaffDirectory) func(http.Handler) http.Handler 
 				httpx.Error(w, http.StatusUnauthorized, "invalid token")
 				return
 			}
+			if RequireMFA && !id.MFA {
+				w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_user_authentication", error_description="two-factor sign-in required"`)
+				httpx.Error(w, http.StatusUnauthorized, "two-factor sign-in required")
+				return
+			}
 			p, err := dir.Resolve(r.Context(), id.Subject)
 			if err != nil {
 				httpx.Error(w, http.StatusForbidden, "not a staff member of any facility")
 				return
 			}
+			p.MFA, p.AuthTime = id.MFA, id.AuthTime
 			next.ServeHTTP(w, r.WithContext(tenant.With(r.Context(), p)))
 		})
 	}
@@ -93,6 +126,24 @@ func Require(perm tenant.Permission) func(http.Handler) http.Handler {
 			p, err := tenant.From(r.Context())
 			if err != nil || !p.Can(perm) {
 				httpx.Error(w, http.StatusForbidden, "missing permission "+string(perm))
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// RequireRecentMFA guards sensitive actions (exports, break-the-glass): the
+// user must have authenticated with two factors within maxAge. Clients react
+// to 401 + insufficient_user_authentication by prompting a re-authentication.
+func RequireRecentMFA(maxAge time.Duration) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			p, err := tenant.From(r.Context())
+			if err != nil || !p.MFA || time.Since(p.AuthTime) > maxAge {
+				w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_user_authentication", max_age="`+
+					fmt.Sprint(int(maxAge.Seconds()))+`"`)
+				httpx.Error(w, http.StatusUnauthorized, "please confirm it's you: sign in again with your second factor")
 				return
 			}
 			next.ServeHTTP(w, r)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 )
 
 type (
@@ -37,6 +38,8 @@ const (
 	PermIPDBeds        Permission = "ipd:beds"
 	PermReports        Permission = "reports:view"
 	PermFHIR           Permission = "fhir:read"
+	PermSecurityReview Permission = "security:review"
+	PermConsent        Permission = "consent:manage"
 )
 
 type Principal struct {
@@ -44,6 +47,10 @@ type Principal struct {
 	FacilityID  FacilityID
 	StaffID     StaffID
 	Permissions []Permission
+	// MFA is true when the session was established with two factors;
+	// AuthTime is when the user last authenticated (for step-up on sensitive actions).
+	MFA      bool
+	AuthTime time.Time
 	// PatientPhone is set for patient-portal sessions instead of StaffID.
 	// It scopes access to patients registered with that phone (family profiles).
 	PatientPhone string

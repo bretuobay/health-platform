@@ -102,9 +102,14 @@ func TestVisitLifecycleEvents(t *testing.T) {
 	}
 
 	var status string
-	if err := pool.InTx(ctx, func(tx pgx.Tx) error {
-		return tx.QueryRow(context.Background(), `select status from queue_tokens where id = $1`, tok.ID).Scan(&status)
-	}); err != nil || status != "done" {
+	dbtest.Eventually(t, 10*time.Second, func() bool {
+		_ = relay.Drain(ctx)
+		_ = pool.InTx(ctx, func(tx pgx.Tx) error {
+			return tx.QueryRow(context.Background(), `select status from queue_tokens where id = $1`, tok.ID).Scan(&status)
+		})
+		return status == "done"
+	})
+	if status != "done" {
 		t.Fatalf("token status after close = %q (%v), want done", status, err)
 	}
 
@@ -118,6 +123,12 @@ func TestVisitLifecycleEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	dbtest.Eventually(t, 10*time.Second, func() bool {
+		_ = relay.Drain(ctx)
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		return len(rec.sent[string(phone)]) >= 3
+	})
 	got := rec.sent[string(phone)]
 	if len(got) != 3 {
 		t.Fatalf("want 3 SMS (issued, called, receipt), got %d: %q", len(got), got)

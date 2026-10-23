@@ -62,7 +62,7 @@ func Routes(svc *Service) func(chi.Router) {
 				"revenue": map[string]int64{"cashPesewas": d.Revenue.Cash, "nhisPesewas": d.Revenue.NHIS, "collectedPesewas": d.Revenue.Collected},
 			})
 		})
-		r.Get("/dhims2/opd-morbidity/{period}.csv", func(w http.ResponseWriter, req *http.Request) {
+		r.With(auth.RequireRecentMFA(15*time.Minute)).Get("/dhims2/opd-morbidity/{period}.csv", func(w http.ResponseWriter, req *http.Request) {
 			period := chi.URLParam(req, "period")
 			rows, facility, err := svc.Morbidity(req.Context(), period)
 			if err != nil {

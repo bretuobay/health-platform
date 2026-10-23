@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/access"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/billing"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/encounter"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/lab"
@@ -80,7 +81,7 @@ func TestPatientPortal(t *testing.T) {
 	r := chi.NewRouter()
 	r.Route("/portal/v1", func(r chi.Router) {
 		r.Use(portal.Middleware(staff.DevVerifier{}, pool))
-		r.Route("/", portal.Routes(&portal.Service{Pool: pool, Billing: bills, Queue: q}))
+		r.Route("/", portal.Routes(&portal.Service{Pool: pool, Billing: bills, Queue: q, Access: &access.Service{Pool: pool, Now: time.Now}}))
 	})
 	srv := httptest.NewServer(r)
 	defer srv.Close()

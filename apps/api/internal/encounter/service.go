@@ -55,6 +55,9 @@ type UnitOfWork interface {
 type Service struct {
 	uow UnitOfWork
 	now func() time.Time
+	// Gate enforces need-to-know on clinical-record reads (access.Service.Check).
+	// Nil = open (tests, tools).
+	Gate func(ctx context.Context, patientID string) error
 }
 
 func NewService(uow UnitOfWork, now func() time.Time) *Service { return &Service{uow: uow, now: now} }
@@ -270,6 +273,11 @@ func (s *Service) Summary(ctx context.Context, id ID) (Summary, error) {
 		if out, err = st.Summary(ctx, id); err != nil {
 			return err
 		}
+		if s.Gate != nil {
+			if err := s.Gate(ctx, out.Encounter.PatientID); err != nil {
+				return err
+			}
+		}
 		return st.Audit(ctx, audit.Event{Action: audit.ActionRead, Resource: "encounter", SubjectID: out.Encounter.PatientID,
 			Meta: map[string]any{"encounter_id": id}})
 	})
@@ -277,6 +285,11 @@ func (s *Service) Summary(ctx context.Context, id ID) (Summary, error) {
 }
 
 func (s *Service) History(ctx context.Context, patientID string) ([]HistoryEntry, error) {
+	if s.Gate != nil {
+		if err := s.Gate(ctx, patientID); err != nil {
+			return nil, err
+		}
+	}
 	var out []HistoryEntry
 	err := s.uow.InTx(ctx, func(st Store) error {
 		var err error

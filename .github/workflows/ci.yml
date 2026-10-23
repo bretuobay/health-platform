@@ -34,6 +34,9 @@ jobs:
         working-directory: apps/api
         env: { TEST_DATABASE_URL: "${{ steps.neon.outputs.db_url }}" }
         run: go vet ./... && go test -race ./...
+      - name: Vulnerability scan
+        working-directory: apps/api
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - name: Delete Neon branch
         if: always()
         uses: neondatabase/delete-branch-action@v3
@@ -41,6 +44,14 @@ jobs:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           branch: ci/${{ github.run_id }}
           api_key: ${{ secrets.NEON_API_KEY }}
+
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check && terraform init -backend=false && terraform validate
+        working-directory: infra/terraform
 
   flutter:
     runs-on: ubuntu-latest

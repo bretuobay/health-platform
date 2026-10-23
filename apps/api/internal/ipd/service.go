@@ -23,6 +23,7 @@ type Service struct {
 	Pool *db.Pool
 	Now  func() time.Time
 	Loc  *time.Location
+	Gate func(ctx context.Context, patientID string) error // need-to-know on the bedside chart
 }
 
 func notifyBoard(ctx context.Context, tx pgx.Tx) error {
@@ -410,6 +411,11 @@ func (s *Service) Chart(ctx context.Context, admissionID string) (Chart, error) 
 		}
 		if err != nil {
 			return err
+		}
+		if s.Gate != nil {
+			if err := s.Gate(ctx, c.PatientID); err != nil {
+				return err
+			}
 		}
 		rows, err := tx.Query(ctx, `select d.id, d.order_id, i.name, coalesce(o.instructions, ''), coalesce(o.frequency, ''),
 			d.status, coalesce(d.note, ''), d.due_at, d.recorded_at

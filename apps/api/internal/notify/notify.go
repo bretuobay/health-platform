@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/consent"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/outbox"
 )
 
@@ -143,6 +144,11 @@ func lookup(ctx context.Context, tx pgx.Tx, patientID string) (recipient, error)
 	r := recipient{patientID: patientID}
 	err := tx.QueryRow(ctx, `select p.phone, p.sms_opt_out, t.name from patients p join tenants t on t.id = p.tenant_id
 		where p.id = $1`, patientID).Scan(&r.phone, &r.optOut, &r.hospital)
+	if err != nil {
+		return r, err
+	}
+	ok, err := consent.Allowed(ctx, tx, patientID, consent.SMS)
+	r.optOut = r.optOut || !ok
 	return r, err
 }
 

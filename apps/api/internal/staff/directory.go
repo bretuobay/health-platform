@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/auth"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/db"
@@ -32,6 +33,8 @@ func (d Directory) Resolve(ctx context.Context, subject string) (tenant.Principa
 }
 
 // DevVerifier accepts "dev:<subject>" tokens. Only wired when AUTH_MODE=dev.
+// Suffixes simulate assurance levels for testing: "#nomfa" (password only)
+// and "#stale" (two-factor, but signed in 2 h ago).
 type DevVerifier struct{}
 
 func (DevVerifier) Verify(_ context.Context, token string) (auth.Identity, error) {
@@ -39,7 +42,13 @@ func (DevVerifier) Verify(_ context.Context, token string) (auth.Identity, error
 	if !ok || sub == "" {
 		return auth.Identity{}, errors.New("dev token must be dev:<subject>")
 	}
-	return auth.Identity{Subject: sub}, nil
+	id := auth.Identity{Subject: sub, MFA: true, AuthTime: time.Now()}
+	if s, ok := strings.CutSuffix(sub, "#nomfa"); ok {
+		id.Subject, id.MFA = s, false
+	} else if s, ok := strings.CutSuffix(sub, "#stale"); ok {
+		id.Subject, id.AuthTime = s, time.Now().Add(-2*time.Hour)
+	}
+	return id, nil
 }
 
 // Me serves the signed-in staff member's profile so clients can show only

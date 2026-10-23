@@ -4,3 +4,6 @@ build/
 .idea/
 apps/clinic/.flutter-plugins*
 .env*
+.terraform/
+*.tfstate*
+.terraform.lock.hcl

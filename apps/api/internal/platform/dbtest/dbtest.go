@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/db"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/tenant"
@@ -53,4 +54,21 @@ func AsStaff(t *testing.T, pool *db.Pool, p tenant.Principal, subject string) co
 		t.Fatalf("resolve staff %s: %v", subject, err)
 	}
 	return tenant.With(context.Background(), p)
+}
+
+// Eventually polls cond until it holds or timeout passes. Outbox delivery is
+// eventually consistent: a relay in a parallel test package may hold the
+// event lock (SKIP LOCKED), so assertions on event outcomes must wait, not peek.
+func Eventually(t *testing.T, timeout time.Duration, cond func() bool) bool {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		if cond() {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }

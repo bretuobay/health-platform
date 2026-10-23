@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/access"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/encounter"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/auth"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/httpx"
@@ -297,6 +298,8 @@ func writeErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrInvalid), errors.Is(err, encounter.ErrInvalid):
 		httpx.Error(w, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, access.ErrNeedsBreakGlass):
+		httpx.JSON(w, http.StatusForbidden, map[string]any{"error": err.Error(), "breakGlass": true})
 	case errors.Is(err, ErrNotFound):
 		httpx.Error(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrState):

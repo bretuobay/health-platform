@@ -92,7 +92,7 @@ func Routes(svc *Service) func(chi.Router) {
 			w.WriteHeader(http.StatusNoContent)
 		})
 		// POST because exporting changes state (claims become submitted).
-		r.Post("/batches/{period}/export", func(w http.ResponseWriter, req *http.Request) {
+		r.With(auth.RequireRecentMFA(15*time.Minute)).Post("/batches/{period}/export", func(w http.ResponseWriter, req *http.Request) {
 			period := chi.URLParam(req, "period")
 			file, n, err := svc.Export(req.Context(), period)
 			if err != nil {

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/audit"
+	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/consent"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/auth"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/db"
 	"github.com/bretuobay/nkwa-health-platform/apps/api/internal/platform/tenant"
@@ -31,9 +32,21 @@ func write(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// query runs fn in a tenant transaction and audits it as an export of the patient's data.
+var errNoConsent = errors.New("patient has withdrawn consent to record sharing")
+
+// query runs fn in a tenant transaction, enforces record-sharing consent and
+// audits it as an export of the patient's data.
 func (s *Server) query(ctx context.Context, patientID, what string, fn func(pgx.Tx) error) error {
 	return s.Pool.InTx(ctx, func(tx pgx.Tx) error {
+		if patientID != "" {
+			ok, err := consent.Allowed(ctx, tx, patientID, consent.RecordSharing)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return errNoConsent
+			}
+		}
 		if err := fn(tx); err != nil {
 			return err
 		}
@@ -91,7 +104,8 @@ func (s *Server) Routes() func(chi.Router) {
 			var out []R
 			err := s.query(req.Context(), "", "Patient.search", func(tx pgx.Tx) error {
 				var err error
-				out, err = s.patients(req.Context(), tx, col+" = $1", value)
+				out, err = s.patients(req.Context(), tx, col+` = $1 and coalesce((select granted from consents c
+					where c.patient_id = patients.id and c.purpose = 'record_sharing' order by recorded_at desc limit 1), true)`, value)
 				return err
 			})
 			s.respond(w, err, func() any { return Bundle(s.BaseURL, out) })
@@ -121,6 +135,8 @@ func (s *Server) Routes() func(chi.Router) {
 
 func (s *Server) respond(w http.ResponseWriter, err error, body func() any) {
 	switch {
+	case errors.Is(err, errNoConsent):
+		write(w, http.StatusForbidden, OperationOutcome("forbidden", errNoConsent.Error()))
 	case errors.Is(err, errNotFound):
 		write(w, http.StatusNotFound, OperationOutcome("not-found", "resource not found"))
 	case err != nil:
