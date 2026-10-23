@@ -3,7 +3,7 @@
 Hospital management for Ghanaian hospitals (50–500 beds). A Baobab product.
 Go modular monolith + Flutter (desktop / tablet / mobile / web) + Postgres (Neon) on GCP.
 
-Read first: [`docs/architecture.md`](docs/architecture.md): scope, bounded contexts, critique.
+Read first: [`docs/architecture.md`](docs/architecture.md). All docs are listed in [`docs/README.md`](docs/README.md).
 Local logins (staff + patient app + API tokens): [`docs/dev-logins.md`](docs/dev-logins.md).
 
 | Path | What |
@@ -12,7 +12,7 @@ Local logins (staff + patient app + API tokens): [`docs/dev-logins.md`](docs/dev
 | `apps/clinic` | Flutter staff app: MVVM (`*_view_model.dart` + `*_view.dart`) |
 | `apps/patient` | Flutter patient app: family profiles, live queue, results, medicines, MoMo bills |
 | `packages/nkwa_core` | Pure-Dart models, API client, repositories, validators |
-| `packages/nkwa_ui` | Flutter port of `@baobab-web/ui` (ecommerce-platform): same tokens, shell, components |
+| `packages/nkwa_ui` | Baobab Emerald design system: tokens, bundled fonts, theme and appearance switcher, components, charts |
 | `db/migrations` | SQL schema with RLS tenant isolation and append-only audit |
 
 ## Run
@@ -46,11 +46,7 @@ Security: `AUTH_REQUIRE_MFA` (default `true`) rejects staff tokens without a sec
 
 `.env` needs `DATABASE_URL` (pooled), `DATABASE_LISTEN_URL` (direct, for LISTEN/NOTIFY), `AUTH_MODE=dev`, `PORT=8081`.
 
-## Next
+## Status
 
-Full phase plan: [`docs/roadmap.md`](docs/roadmap.md).
-
-1. Offline outbox (append-only writes, UUIDv7) for registration and bedside charting
-2. `encounter` context: notes, vitals, ICD-10, orders → outbox event → `billing` auto-charge
-3. Billing: NHIS G-DRG tariffs + claim-it export; Paystack MoMo/card behind the payments port
-4. Terraform for Cloud Run + Pub/Sub; decide data residency (Neon EU vs Cloud SQL `africa-south1`)
+Phases 0–5 are built: OPD, billing, lab, pharmacy, NHIS claims, IPD, the dashboard, DHIMS2, FHIR, the patient portal and security hardening. See [`docs/roadmap.md`](docs/roadmap.md).
+It is **not** production-ready. The go-live checklist is in [`docs/gaps-to-production.md`](docs/gaps-to-production.md).
