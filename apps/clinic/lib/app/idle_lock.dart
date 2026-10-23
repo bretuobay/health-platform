@@ -12,11 +12,13 @@ import 'package:nkwa_ui/nkwa_ui.dart';
 /// re-entry on a device already signed in with two factors, not a login.
 /// Stored salted + SHA-256 hashed on the device only.
 class IdleLock extends StatefulWidget {
-  const IdleLock({super.key, required this.store, required this.userKey, required this.timeout, required this.child});
+  const IdleLock({super.key, required this.store, required this.userKey, required this.timeout, required this.child, this.onGiveUp});
   final KeyValueStore store;
   final String userKey; // per staff member, so a colleague's PIN doesn't unlock
   final Duration timeout;
   final Widget child;
+  /// Called after 5 wrong PINs: the session ends and a full sign-in is needed.
+  final VoidCallback? onGiveUp;
 
   static String hash(String salt, String pin) => sha256.convert(utf8.encode('$salt:$pin')).toString();
 
@@ -73,6 +75,7 @@ class _IdleLockState extends State<IdleLock> {
       _attempts++;
       setState(() => _error = _attempts >= 5 ? 'Too many attempts. Sign in again.' : 'Wrong PIN');
       _pin.clear();
+      if (_attempts >= 5) widget.onGiveUp?.call();
       return;
     }
     _pin.clear();

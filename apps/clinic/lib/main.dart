@@ -7,6 +7,8 @@ import 'package:nkwa_ui/nkwa_ui.dart';
 
 import 'app/app_scope.dart';
 import 'app/idle_lock.dart';
+import 'app/session.dart';
+import 'app/sign_in_view.dart';
 import 'app/shell.dart';
 import 'data/demo_clinic.dart';
 import 'data/demo_repositories.dart';
@@ -27,65 +29,98 @@ import 'features/ward/ward_round_view.dart';
 
 /// `--dart-define=API_URL=https://api…` switches from demo data to the Go API.
 const _apiUrl = String.fromEnvironment('API_URL');
-const _devToken = String.fromEnvironment('DEV_TOKEN', defaultValue: 'dev:front-desk-1');
 /// Shared-tablet idle lock; 0 disables. Defaults to 5 min when connected to the API.
 const _idleMinutes = int.fromEnvironment('IDLE_LOCK_MINUTES', defaultValue: -1);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final demo = _apiUrl.isEmpty;
-  final api = demo ? null : ApiClient(baseUrl: Uri.parse(_apiUrl), token: () async => _devToken);
-  final demoPatients = DemoPatientRepository();
-  final demoClinic = DemoClinic(demoPatients);
+  late final StaffSession session;
+  // The token is read per request, so repositories survive sign-out/sign-in.
+  final api = demo ? null : ApiClient(baseUrl: Uri.parse(_apiUrl), token: () async => session.token ?? '');
+  session = StaffSession(
+    fetchProfile: (token) async => api == null
+        ? switch (demoProfiles[token.replaceFirst('dev:', '')]) {
+            final p? => Ok(p),
+            null => const Err(AuthFailure()),
+          }
+        : HttpStaffRepository(ApiClient(baseUrl: Uri.parse(_apiUrl), token: () async => token)).me(),
+  );
 
   // Offline outbox: queued registrations and vitals survive restarts and
-  // retry every 15 s until the API is reachable.
+  // retry every 15 s while someone is signed in.
   OfflineOutbox? outbox;
   if (api != null) {
     outbox = OfflineOutbox(PrefsStore(), api);
     await outbox.load();
-    unawaited(outbox.flush());
-    Timer.periodic(const Duration(seconds: 15), (_) => outbox!.flush());
+    Timer.periodic(const Duration(seconds: 15), (_) {
+      if (session.token != null) outbox!.flush();
+    });
   }
-
-  // Who is signed in decides which modules show. If the API is unreachable at
-  // start-up, fall back to front-desk + consult so offline registration and
-  // charting still work; the API enforces real permissions on every call.
-  var profile = StaffProfile.demo;
-  if (api != null) {
-    profile = switch (await HttpStaffRepository(api).me()) {
-      Ok(:final value) => value,
-      Err() => const StaffProfile('Offline', 'unknown', 'Not connected',
-          {'patient:read', 'patient:write', 'encounter:read', 'encounter:write', 'queue:manage'}),
-    };
-  }
+  final demoPatients = DemoPatientRepository();
+  final demoClinic = DemoClinic(demoPatients);
   final demoOps = DemoOps(demoClinic);
 
-  runApp(AppScope(
-    patients: api == null ? demoPatients : HttpPatientRepository(api, outbox: outbox),
-    queue: api == null ? DemoQueueRepository() : HttpQueueRepository(api),
-    encounters: api == null ? demoClinic : HttpEncounterRepository(api, outbox: outbox),
-    outbox: outbox,
-    billing: api == null ? demoClinic : HttpBillingRepository(api),
-    lab: api == null ? demoOps : HttpLabRepository(api),
-    pharmacy: api == null ? demoOps : HttpPharmacyRepository(api),
-    claims: api == null ? demoOps : HttpClaimsRepository(api),
-    ipd: api == null ? demoOps : HttpIpdRepository(api),
-    reports: api == null ? demoOps : HttpReportsRepository(api),
-    security: api == null ? demoOps : HttpSecurityRepository(api),
-    profile: profile,
-    facilityName: profile.facility,
-    demo: demo,
-    child: NkwaClinicApp(
-      router: buildRouter(profile),
-      idleLock: (child) => IdleLock(
-        store: demo ? MemoryStore() : PrefsStore(),
-        userKey: profile.name,
-        timeout: Duration(minutes: _idleMinutes >= 0 ? _idleMinutes : (demo ? 0 : 5)),
+  AppScope scopeFor(StaffProfile profile, Widget child) => AppScope(
+        patients: api == null ? demoPatients : HttpPatientRepository(api, outbox: outbox),
+        queue: api == null ? DemoQueueRepository() : HttpQueueRepository(api),
+        encounters: api == null ? demoClinic : HttpEncounterRepository(api, outbox: outbox),
+        outbox: outbox,
+        billing: api == null ? demoClinic : HttpBillingRepository(api),
+        lab: api == null ? demoOps : HttpLabRepository(api),
+        pharmacy: api == null ? demoOps : HttpPharmacyRepository(api),
+        claims: api == null ? demoOps : HttpClaimsRepository(api),
+        ipd: api == null ? demoOps : HttpIpdRepository(api),
+        reports: api == null ? demoOps : HttpReportsRepository(api),
+        security: api == null ? demoOps : HttpSecurityRepository(api),
+        profile: profile,
+        facilityName: profile.facility,
+        demo: demo,
+        signOut: session.signOut,
         child: child,
+      );
+
+  runApp(ClinicRoot(
+    session: session,
+    demo: demo,
+    signedIn: (profile) => scopeFor(
+      profile,
+      NkwaClinicApp(
+        router: buildRouter(profile),
+        idleLock: (child) => IdleLock(
+          store: demo ? MemoryStore() : PrefsStore(),
+          userKey: session.username,
+          timeout: Duration(minutes: _idleMinutes >= 0 ? _idleMinutes : (demo ? 0 : 5)),
+          onGiveUp: session.signOut,
+          child: child,
+        ),
       ),
     ),
   ));
+}
+
+/// Shows sign-in until a session exists, then the role's app. Keyed by user so
+/// no screen state leaks from one person's session into the next.
+class ClinicRoot extends StatelessWidget {
+  const ClinicRoot({super.key, required this.session, required this.demo, required this.signedIn});
+  final StaffSession session;
+  final bool demo;
+  final Widget Function(StaffProfile) signedIn;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: session,
+        builder: (context, _) => switch (session.profile) {
+          final p? => KeyedSubtree(key: ValueKey(session.username), child: signedIn(p)),
+          null => MaterialApp(
+              title: 'Nkwa Health',
+              theme: NkwaTheme.light(),
+              darkTheme: NkwaTheme.dark(),
+              debugShowCheckedModeBanner: false,
+              home: StaffSignInView(session: session, devHint: true),
+            ),
+        },
+      );
 }
 
 GoRouter buildRouter(StaffProfile profile) {

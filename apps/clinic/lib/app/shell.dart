@@ -72,8 +72,25 @@ class AppShell extends StatelessWidget {
                     Text(scope.profile.facility, style: Theme.of(context).textTheme.bodySmall),
                   ]),
                 ),
-              Tooltip(
-                message: '${scope.profile.name} · ${scope.profile.role.replaceAll('_', ' ')}',
+              PopupMenuButton<String>(
+                tooltip: '${scope.profile.name} · ${scope.profile.role.replaceAll('_', ' ')}',
+                onSelected: (v) {
+                  if (v == 'signout') scope.signOut?.call();
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    enabled: false,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(scope.profile.name, style: Theme.of(context).textTheme.titleSmall),
+                      Text('${scope.profile.role.replaceAll('_', ' ')} · ${scope.profile.facility}',
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ]),
+                  ),
+                  const PopupMenuDivider(),
+                  if (scope.signOut != null)
+                    const PopupMenuItem(value: 'signout', child: ListTile(
+                        contentPadding: EdgeInsets.zero, leading: Icon(Icons.logout), title: Text('Sign out'))),
+                ],
                 child: CircleAvatar(
                   radius: 16,
                   backgroundColor: p.primarySubtle,

@@ -18,6 +18,7 @@ class AppScope extends InheritedWidget {
     required this.security,
     required this.profile,
     this.outbox,
+    this.signOut,
     required this.facilityName,
     required this.demo,
     required super.child,
@@ -35,6 +36,7 @@ class AppScope extends InheritedWidget {
   final SecurityRepository security;
   final StaffProfile profile;
   final OfflineOutbox? outbox; // null in demo mode
+  final VoidCallback? signOut;
   final String facilityName;
   final bool demo;
 
@@ -42,7 +44,13 @@ class AppScope extends InheritedWidget {
   AppScope copyWith({EncounterRepository? encounters, SecurityRepository? security}) => AppScope(
         patients: patients, queue: queue, encounters: encounters ?? this.encounters, billing: billing, lab: lab,
         pharmacy: pharmacy, claims: claims, ipd: ipd, reports: reports, security: security ?? this.security,
-        profile: profile, outbox: outbox, facilityName: facilityName, demo: demo, child: child,
+        profile: profile, outbox: outbox, signOut: signOut, facilityName: facilityName, demo: demo, child: child,
+      );
+
+  AppScope signOutWith(VoidCallback fn) => AppScope(
+        patients: patients, queue: queue, encounters: encounters, billing: billing, lab: lab, pharmacy: pharmacy,
+        claims: claims, ipd: ipd, reports: reports, security: security, profile: profile, outbox: outbox,
+        signOut: fn, facilityName: facilityName, demo: demo, child: child,
       );
 
   static AppScope of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!;

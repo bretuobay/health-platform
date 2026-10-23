@@ -17,9 +17,9 @@ db-seed: ## Load dev tenants, facilities and staff
 api: ## Run the Go API on :8081 (AUTH_MODE=dev)
 	@$(ENV) cd apps/api && go run ./cmd/api
 
-web: ## Run the clinic app on :8080 against the local API
+web: ## Run the clinic app on :8080 against the local API (sign in as any seeded user)
 	cd apps/clinic && flutter run -d web-server --web-port 8080 --web-hostname 0.0.0.0 \
-	  --dart-define=API_URL=http://localhost:8081/ --dart-define=DEV_TOKEN=dev:$${AS:-front-desk-1}
+	  --dart-define=API_URL=http://localhost:8081/
 
 web-demo: ## Run the clinic app on :8080 with in-memory demo data
 	cd apps/clinic && flutter run -d web-server --web-port 8080 --web-hostname 0.0.0.0
