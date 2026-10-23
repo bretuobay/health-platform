@@ -2,16 +2,26 @@ import 'package:flutter/foundation.dart';
 import 'package:nkwa_core/nkwa_core.dart';
 
 final class WardRoundState {
-  WardRoundState({List<RoundPatient> patients = const [], this.failure, this.loaded = false}) : patients = List.unmodifiable(patients);
+  WardRoundState({
+    List<RoundPatient> patients = const [],
+    this.failure,
+    this.loaded = false,
+  }) : patients = List.unmodifiable(patients);
 
   final List<RoundPatient> patients;
   final Failure? failure;
   final bool loaded;
 
-  WardRoundState copyWith({List<RoundPatient>? patients, Failure? failure, bool? loaded, bool clearFailure = false}) => WardRoundState(
+  WardRoundState copyWith({
+    List<RoundPatient>? patients,
+    Failure? failure,
+    bool? loaded,
+    bool clearFailure = false,
+  }) => WardRoundState(
     patients: patients ?? this.patients,
     failure: clearFailure ? null : failure ?? this.failure,
-    loaded: loaded ?? this.loaded);
+    loaded: loaded ?? this.loaded,
+  );
 }
 
 class WardRoundViewModel extends ChangeNotifier {
@@ -44,18 +54,32 @@ class WardRoundViewModel extends ChangeNotifier {
 }
 
 final class ChartState {
-  ChartState({this.chart, this.discharge, this.failure, this.busy = false});
+  ChartState({
+    this.chart,
+    this.discharge,
+    this.failure,
+    this.busy = false,
+  });
 
   final Chart? chart;
   final DischargeState? discharge;
   final Failure? failure;
   final bool busy;
 
-  ChartState copyWith({Chart? chart, DischargeState? discharge, Failure? failure, bool? busy, bool clearChart = false, bool clearDischarge = false, bool clearFailure = false}) => ChartState(
+  ChartState copyWith({
+    Chart? chart,
+    DischargeState? discharge,
+    Failure? failure,
+    bool? busy,
+    bool clearChart = false,
+    bool clearDischarge = false,
+    bool clearFailure = false,
+  }) => ChartState(
     chart: clearChart ? null : chart ?? this.chart,
     discharge: clearDischarge ? null : discharge ?? this.discharge,
     failure: clearFailure ? null : failure ?? this.failure,
-    busy: busy ?? this.busy);
+    busy: busy ?? this.busy,
+  );
 }
 
 /// An action may succeed without a message (for example, starting discharge).
@@ -82,13 +106,13 @@ class ChartViewModel extends ChangeNotifier {
 
   Future<void> load() => refresh();
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool finishAction = false}) async {
     final (c, d) = (await _ipd.chart(admissionId), await _ipd.discharge(admissionId));
     final failure = switch (c) { Err(failure: final f) => f, _ => null };
     _emit(state.copyWith(
       chart: switch (c) { Ok(:final value) => value, _ => null },
       discharge: switch (d) { Ok(:final value) => value, _ => null },
-      failure: failure, clearFailure: failure == null));
+      failure: failure, clearFailure: failure == null, busy: finishAction ? false : null));
   }
 
   Future<ChartOutcome> record(Dose d, DoseStatus s, {String? note}) =>
@@ -119,9 +143,8 @@ class ChartViewModel extends ChangeNotifier {
       case Err(failure: final e):
         _emit(state.copyWith(failure: e));
     }
-    _emit(state.copyWith(busy: false));
     final keep = state.failure;
-    await refresh();
+    await refresh(finishAction: true);
     if (state.failure == null && keep != null) _emit(state.copyWith(failure: keep));
     return (ok: r is Ok<T>, message: outcome);
   }
