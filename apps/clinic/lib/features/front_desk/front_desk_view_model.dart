@@ -13,6 +13,37 @@ TokenPriority suggestedPriority(Patient p, DateTime now) {
 
 enum FrontDeskStep { find, register, checkIn, done }
 
+final class FrontDeskState {
+  FrontDeskState({this.step = FrontDeskStep.find, this.query = '', this.busy = false, List<Patient> results = const [], this.searched = false, this.failure, this.pendingRegistration, this.duplicates, this.selected, this.servicePoint = 'OPD-GEN', this.priority = TokenPriority.normal, this.issued}) : results = List.unmodifiable(results);
+
+  final FrontDeskStep step;
+  final String query;
+  final bool busy;
+  final List<Patient> results;
+  final bool searched;
+  final Failure? failure;
+  final Registration? pendingRegistration;
+  final PossibleDuplicates? duplicates;
+  final Patient? selected;
+  final String servicePoint;
+  final TokenPriority priority;
+  final QueueToken? issued;
+
+  FrontDeskState copyWith({FrontDeskStep? step, String? query, bool? busy, List<Patient>? results, bool? searched, Failure? failure, Registration? pendingRegistration, PossibleDuplicates? duplicates, Patient? selected, String? servicePoint, TokenPriority? priority, QueueToken? issued, bool clearFailure = false, bool clearPendingRegistration = false, bool clearDuplicates = false, bool clearSelected = false, bool clearIssued = false}) => FrontDeskState(
+    step: step ?? this.step,
+    query: query ?? this.query,
+    busy: busy ?? this.busy,
+    results: results ?? this.results,
+    searched: searched ?? this.searched,
+    failure: clearFailure ? null : failure ?? this.failure,
+    pendingRegistration: clearPendingRegistration ? null : pendingRegistration ?? this.pendingRegistration,
+    duplicates: clearDuplicates ? null : duplicates ?? this.duplicates,
+    selected: clearSelected ? null : selected ?? this.selected,
+    servicePoint: servicePoint ?? this.servicePoint,
+    priority: priority ?? this.priority,
+    issued: clearIssued ? null : issued ?? this.issued);
+}
+
 /// Find-or-register → check-in → token. Target: under 3 minutes (PRD).
 class FrontDeskViewModel extends ChangeNotifier {
   FrontDeskViewModel(this._patients, this._queue, {DateTime Function()? clock}) : _now = clock ?? DateTime.now;
@@ -21,137 +52,82 @@ class FrontDeskViewModel extends ChangeNotifier {
   final QueueRepository _queue;
   final DateTime Function() _now;
   Timer? _debounce;
-
-  FrontDeskStep step = FrontDeskStep.find;
-  String query = '';
-  bool busy = false;
-  List<Patient> results = const [];
-  bool searched = false;
-  Failure? failure;
-
-  Registration? pendingRegistration;
-  PossibleDuplicates? duplicates;
-
-  Patient? selected;
-  String servicePoint = 'OPD-GEN';
-  TokenPriority priority = TokenPriority.normal;
-  QueueToken? issued;
+  FrontDeskState _state = FrontDeskState();
+  FrontDeskState get state => _state;
+  void _emit(FrontDeskState state) { _state = state; notifyListeners(); }
 
   DateTime get now => _now();
 
   void onQueryChanged(String q) {
-    query = q;
     _debounce?.cancel();
     if (q.trim().length < 3) {
-      results = const [];
-      searched = false;
-      notifyListeners();
+      _emit(state.copyWith(query: q, results: [], searched: false));
       return;
     }
+    _emit(state.copyWith(query: q));
     _debounce = Timer(const Duration(milliseconds: 300), _search);
   }
 
   Future<void> _search() async {
-    final q = query;
-    _set(busy: true);
+    final q = state.query;
+    _emit(state.copyWith(busy: true));
     final r = await _patients.search(q);
-    if (q != query) return; // a newer keystroke won
+    if (q != state.query) return; // a newer keystroke won
     switch (r) {
       case Ok(:final value):
-        results = value;
-        failure = null;
+        _emit(state.copyWith(results: value, clearFailure: true, searched: true, busy: false));
       case Err(failure: final f):
-        failure = f;
+        _emit(state.copyWith(failure: f, searched: true, busy: false));
     }
-    searched = true;
-    _set(busy: false);
   }
 
-  void startRegistration() {
-    step = FrontDeskStep.register;
-    duplicates = null;
-    failure = null;
-    notifyListeners();
-  }
+  void startRegistration() =>
+      _emit(state.copyWith(step: FrontDeskStep.register, clearDuplicates: true, clearFailure: true));
 
   Future<void> register(Registration reg, {bool confirmNew = false}) async {
-    pendingRegistration = reg;
-    _set(busy: true);
+    _emit(state.copyWith(pendingRegistration: reg, busy: true));
     final r = await _patients.register(reg, confirmNew: confirmNew);
     switch (r) {
       case Ok(value: Registered(:final patient)):
-        duplicates = null;
+        _emit(state.copyWith(clearDuplicates: true));
         choose(patient);
       case Ok(value: final PossibleDuplicates d):
-        duplicates = d;
+        _emit(state.copyWith(duplicates: d));
       case Err(failure: final f):
-        failure = f;
+        _emit(state.copyWith(failure: f));
     }
-    _set(busy: false);
+    _emit(state.copyWith(busy: false));
   }
 
-  void dismissDuplicates() {
-    duplicates = null;
-    notifyListeners();
-  }
+  void dismissDuplicates() => _emit(state.copyWith(clearDuplicates: true));
 
-  void choose(Patient p) {
-    selected = p;
-    priority = suggestedPriority(p, _now());
-    step = FrontDeskStep.checkIn;
-    failure = null;
-    notifyListeners();
-  }
+  void choose(Patient p) => _emit(state.copyWith(
+      selected: p, priority: suggestedPriority(p, _now()), step: FrontDeskStep.checkIn, clearFailure: true));
 
-  void setServicePoint(String sp) {
-    servicePoint = sp;
-    notifyListeners();
-  }
+  void setServicePoint(String sp) => _emit(state.copyWith(servicePoint: sp));
 
-  void setPriority(TokenPriority p) {
-    priority = p;
-    notifyListeners();
-  }
+  void setPriority(TokenPriority p) => _emit(state.copyWith(priority: p));
 
   Future<void> issueToken() async {
-    final p = selected;
+    final p = state.selected;
     if (p == null) return;
-    _set(busy: true);
-    switch (await _queue.issue(patient: p, servicePoint: servicePoint, priority: priority)) {
+    _emit(state.copyWith(busy: true));
+    switch (await _queue.issue(patient: p, servicePoint: state.servicePoint, priority: state.priority)) {
       case Ok(:final value):
-        issued = value;
-        step = FrontDeskStep.done;
+        _emit(state.copyWith(issued: value, step: FrontDeskStep.done, busy: false));
       case Err(failure: final f):
-        failure = f;
+        _emit(state.copyWith(failure: f, busy: false));
     }
-    _set(busy: false);
   }
 
-  void reset() {
-    step = FrontDeskStep.find;
-    query = '';
-    results = const [];
-    searched = false;
-    selected = null;
-    issued = null;
-    duplicates = null;
-    pendingRegistration = null;
-    failure = null;
-    notifyListeners();
-  }
+  void reset() => _emit(state.copyWith(
+      step: FrontDeskStep.find, query: '', results: [], searched: false, clearSelected: true,
+      clearIssued: true, clearDuplicates: true, clearPendingRegistration: true, clearFailure: true));
 
-  void back() {
-    step = switch (step) {
+  void back() => _emit(state.copyWith(step: switch (state.step) {
       FrontDeskStep.register || FrontDeskStep.checkIn => FrontDeskStep.find,
-      _ => step,
-    };
-    notifyListeners();
-  }
-
-  void _set({required bool busy}) {
-    this.busy = busy;
-    notifyListeners();
-  }
+      _ => state.step,
+    }));
 
   @override
   void dispose() {

@@ -18,12 +18,12 @@ class FrontDeskView extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
             child: ListView(padding: const EdgeInsets.all(NkwaSpace.lg), children: [
-              _Stepper(step: vm.step),
+              _Stepper(step: vm.state.step),
               const SizedBox(height: NkwaSpace.lg),
-              if (vm.failure case final f?) ...[_FailureCard(f), const SizedBox(height: NkwaSpace.md)],
+              if (vm.state.failure case final f?) ...[_FailureCard(f), const SizedBox(height: NkwaSpace.md)],
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 180),
-                child: switch (vm.step) {
+                child: switch (vm.state.step) {
                   FrontDeskStep.find => _FindPanel(vm, key: const ValueKey('find')),
                   FrontDeskStep.register => _RegisterPanel(vm, key: const ValueKey('register')),
                   FrontDeskStep.checkIn => _CheckInPanel(vm, key: const ValueKey('checkin')),
@@ -113,14 +113,14 @@ class _FindPanel extends StatelessWidget {
         decoration: InputDecoration(
           prefixIcon: const Icon(Icons.search),
           hintText: 'e.g. Ama Mensah, 0244 123 456, GHA-123456789-0',
-          suffixIcon: vm.busy
+          suffixIcon: vm.state.busy
               ? const Padding(padding: EdgeInsets.all(14), child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)))
               : null,
         ),
       ),
       const SizedBox(height: NkwaSpace.md),
-      for (final p in vm.results) ...[_PatientTile(p, now: vm.now, onTap: () => vm.choose(p)), const SizedBox(height: NkwaSpace.sm)],
-      if (vm.searched && vm.results.isEmpty)
+      for (final p in vm.state.results) ...[_PatientTile(p, now: vm.now, onTap: () => vm.choose(p)), const SizedBox(height: NkwaSpace.sm)],
+      if (vm.state.searched && vm.state.results.isEmpty)
         const EmptyState(icon: Icons.person_search_outlined, title: 'No matching patient',
             message: 'Check the spelling or try the phone number. If this is a first visit, register them.'),
       const SizedBox(height: NkwaSpace.md),
@@ -183,7 +183,7 @@ class _RegisterPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dup = vm.duplicates;
+    final dup = vm.state.duplicates;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         IconButton(onPressed: vm.back, icon: const Icon(Icons.arrow_back), tooltip: 'Back to search'),
@@ -191,7 +191,7 @@ class _RegisterPanel extends StatelessWidget {
       ]),
       const SizedBox(height: NkwaSpace.md),
       if (dup != null) ...[_DuplicatesCard(vm, dup), const SizedBox(height: NkwaSpace.md)],
-      RegisterForm(initialQuery: vm.query, busy: vm.busy, onSubmit: (r) => vm.register(r)),
+      RegisterForm(initialQuery: vm.state.query, busy: vm.state.busy, onSubmit: (r) => vm.register(r)),
     ]);
   }
 }
@@ -231,7 +231,7 @@ class _DuplicatesCard extends StatelessWidget {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
-                onPressed: () => vm.register(vm.pendingRegistration!, confirmNew: true),
+                onPressed: () => vm.register(vm.state.pendingRegistration!, confirmNew: true),
                 child: const Text('Different person: register anyway'),
               ),
             ),
@@ -247,7 +247,7 @@ class _CheckInPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = vm.selected!;
+    final p = vm.state.selected!;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         IconButton(onPressed: vm.back, icon: const Icon(Icons.arrow_back), tooltip: 'Change patient'),
@@ -259,7 +259,7 @@ class _CheckInPanel extends StatelessWidget {
       const SectionHeader('Service point'),
       Wrap(spacing: NkwaSpace.sm, runSpacing: NkwaSpace.sm, children: [
         for (final MapEntry(:key, :value) in servicePoints.entries)
-          ChoiceChip(label: Text(value), selected: vm.servicePoint == key, onSelected: (_) => vm.setServicePoint(key)),
+          ChoiceChip(label: Text(value), selected: vm.state.servicePoint == key, onSelected: (_) => vm.setServicePoint(key)),
       ]),
       const SizedBox(height: NkwaSpace.lg),
       const SectionHeader('Priority'),
@@ -269,7 +269,7 @@ class _CheckInPanel extends StatelessWidget {
           ButtonSegment(value: TokenPriority.vulnerable, label: Text('Elderly / child / pregnant'), icon: Icon(Icons.elderly)),
           ButtonSegment(value: TokenPriority.emergency, label: Text('Emergency'), icon: Icon(Icons.emergency)),
         ],
-        selected: {vm.priority},
+        selected: {vm.state.priority},
         onSelectionChanged: (s) => vm.setPriority(s.first),
       ),
       if (AppScope.of(context).profile.can('consent:manage') && !p.pendingSync) ...[
@@ -284,7 +284,7 @@ class _CheckInPanel extends StatelessWidget {
       ],
       const SizedBox(height: NkwaSpace.xl),
       FilledButton.icon(
-        onPressed: vm.busy ? null : vm.issueToken,
+        onPressed: vm.state.busy ? null : vm.issueToken,
         icon: const Icon(Icons.confirmation_number_outlined),
         label: const Text('Issue queue token'),
       ),
@@ -298,7 +298,7 @@ class _DonePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = vm.issued!;
+    final t = vm.state.issued!;
     final text = Theme.of(context).textTheme;
     return Card(
       child: Padding(
@@ -306,7 +306,7 @@ class _DonePanel extends StatelessWidget {
         child: Column(children: [
           Icon(Icons.check_circle, color: context.ui.success, size: 40),
           const SizedBox(height: NkwaSpace.md),
-          Text('${vm.selected!.givenName} is in the queue', style: text.titleLarge),
+          Text('${vm.state.selected!.givenName} is in the queue', style: text.titleLarge),
           const SizedBox(height: NkwaSpace.lg),
           TokenNumber(t.number, size: 72, emphasis: true),
           Text(servicePoints[t.servicePoint] ?? t.servicePoint, style: text.titleMedium),
@@ -314,7 +314,7 @@ class _DonePanel extends StatelessWidget {
           if (t.position != null)
             Text('Position ${t.position} · about ${t.etaMinutes} min', style: text.bodyLarge),
           const SizedBox(height: NkwaSpace.xs),
-          Text('An SMS with the token and wait time has been sent to ${vm.selected!.phone}.', style: text.bodySmall,
+          Text('An SMS with the token and wait time has been sent to ${vm.state.selected!.phone}.', style: text.bodySmall,
               textAlign: TextAlign.center),
           const SizedBox(height: NkwaSpace.xl),
           Wrap(spacing: NkwaSpace.md, runSpacing: NkwaSpace.sm, alignment: WrapAlignment.center, children: [
