@@ -169,7 +169,7 @@ class _Mar extends StatelessWidget {
                         PopupMenuItem(value: DoseStatus.held, child: Text('Hold…')),
                         PopupMenuItem(value: DoseStatus.refused, child: Text('Refused…')),
                       ],
-                      child: const Padding(padding: EdgeInsets.all(NkwaSpace.sm), child: Icon(Icons.more_horiz)),
+                      icon: const Icon(Icons.more_horiz), // IconButton theme: 44 px target
                     ),
                     FilledButton(
                       onPressed: vm.busy || d.dueAt.isAfter(now.add(const Duration(hours: 1))) ? null : () => vm.record(d, DoseStatus.given),

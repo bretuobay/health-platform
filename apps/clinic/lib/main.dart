@@ -125,7 +125,7 @@ class ClinicRoot extends StatelessWidget {
 
 GoRouter buildRouter(StaffProfile profile) {
   final allowed = destinationsFor(profile);
-  final home = allowed.isEmpty ? '/front-desk' : allowed.first.path;
+  final home = homeFor(profile);
   return GoRouter(
     initialLocation: home,
     // Land each role on its first permitted module; deep links outside it bounce home.

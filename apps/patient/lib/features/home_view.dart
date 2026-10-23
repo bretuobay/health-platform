@@ -42,11 +42,12 @@ class _HomeViewState extends State<HomeView> {
                     for (final x in s.profiles)
                       PopupMenuItem(value: x, child: Text('${x.name} · ${x.ageAt(DateTime.now())} yrs')),
                   ],
-                  child: Padding(
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: kNkwaTapTarget),
                     padding: const EdgeInsets.symmetric(horizontal: NkwaSpace.sm),
-                    child: Row(children: [
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
                       CircleAvatar(radius: 14, backgroundColor: context.ui.primarySubtle,
-                          child: Text(p.firstName[0], style: TextStyle(fontSize: 12, color: context.ui.primary, fontWeight: FontWeight.w700))),
+                          child: Text(p.firstName[0], style: NkwaText.sans(NkwaType.caption, FontWeight.w600, context.ui.primary))),
                       const SizedBox(width: NkwaSpace.xs),
                       Text(p.firstName),
                       const Icon(Icons.arrow_drop_down),
@@ -86,7 +87,7 @@ class _HomeViewState extends State<HomeView> {
 
 ListView _page(BuildContext context, String title, List<Widget> children) => ListView(
       padding: const EdgeInsets.all(NkwaSpace.md),
-      children: [Text(title, style: Theme.of(context).textTheme.headlineSmall), const SizedBox(height: NkwaSpace.md), ...children],
+      children: [PageHeader(title: title), ...children],
     );
 
 class _QueueTab extends StatelessWidget {
@@ -105,17 +106,26 @@ class _QueueTab extends StatelessWidget {
     }
     final ui = context.ui;
     return _page(context, 'Queue', [
+      // Called: mint wash with a primary outline and primary text, the brand's "this is you" state.
       Card(
-        color: q.called ? ui.successSubtle : null,
+        color: q.called ? ui.wash : null,
+        shape: q.called
+            ? RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(NkwaRadius.lg), side: BorderSide(color: ui.primary, width: 2))
+            : null,
         child: Padding(
           padding: const EdgeInsets.all(NkwaSpace.lg),
           child: Column(children: [
-            Text(q.called ? 'It is your turn' : 'Your number', style: t.titleMedium),
+            Semantics(
+              liveRegion: q.called,
+              child: Text(q.called ? 'It is your turn' : 'Your number',
+                  style: q.called ? t.titleMedium?.copyWith(color: ui.primary) : t.titleMedium),
+            ),
             const SizedBox(height: NkwaSpace.sm),
             TokenNumber(q.number!, size: 64, emphasis: true),
             const SizedBox(height: NkwaSpace.sm),
             if (q.called)
-              Text('Please go to ${q.room ?? 'the consulting room'} now', style: t.titleLarge?.copyWith(color: ui.success), textAlign: TextAlign.center)
+              Text('Please go to ${q.room ?? 'the consulting room'} now', style: t.titleLarge?.copyWith(color: ui.primary), textAlign: TextAlign.center)
             else ...[
               Text('${q.position! - 1} ahead of you', style: t.titleLarge),
               Text('About ${q.etaMinutes} minutes', style: t.bodyLarge),
@@ -128,7 +138,7 @@ class _QueueTab extends StatelessWidget {
         ),
       ),
       const SizedBox(height: NkwaSpace.sm),
-      Text('Updates automatically. We will also text you when it is your turn.', style: t.bodySmall, textAlign: TextAlign.center),
+      Text('Updates automatically. We will also text you when it is your turn.', style: t.bodyMedium, textAlign: TextAlign.center),
     ]);
   }
 }

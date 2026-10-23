@@ -202,7 +202,7 @@ class _BarPainter extends CustomPainter {
     final w = math.min(24.0, slot * .6);
     for (var i = 0; i < n; i++) {
       if (hover == i) {
-        canvas.drawRect(Rect.fromLTWH(i * slot, 0, slot, size.height), Paint()..color = ui.surface);
+        canvas.drawRect(Rect.fromLTWH(i * slot, 0, slot, size.height), Paint()..color = ui.background); // hover tint
       }
       var base = size.height;
       final x = i * slot + (slot - w) / 2;
@@ -278,7 +278,7 @@ class _LinePainter extends CustomPainter {
           canvas.drawPath(path, line);
         }
         if (hover == i) {
-          canvas.drawCircle(p, 6, Paint()..color = ui.background); // 2 px surface ring
+          canvas.drawCircle(p, 6, Paint()..color = ui.surface); // 2 px surface ring
           canvas.drawCircle(p, 4, Paint()..color = c);
         }
       }

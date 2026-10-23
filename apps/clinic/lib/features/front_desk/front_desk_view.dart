@@ -42,7 +42,7 @@ class _Stepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final ui = context.ui;
     final current = switch (step) {
       FrontDeskStep.find || FrontDeskStep.register => 0,
       FrontDeskStep.checkIn => 1,
@@ -52,16 +52,33 @@ class _Stepper extends StatelessWidget {
     final wide = MediaQuery.sizeOf(context).width >= NkwaBreakpoint.sm;
     final row = Row(children: [
       for (var i = 0; i < labels.length; i++) ...[
-        if (i > 0) Expanded(child: Divider(color: i <= current ? scheme.primary : scheme.outlineVariant, thickness: 2)),
-        CircleAvatar(
-          radius: 14,
-          backgroundColor: i <= current ? scheme.primary : scheme.surfaceContainerHighest,
-          foregroundColor: i <= current ? scheme.onPrimary : scheme.onSurfaceVariant,
-          child: i < current ? const Icon(Icons.check, size: 16) : Text('${i + 1}'),
+        if (i > 0) Expanded(child: Divider(color: i <= current ? ui.primary : ui.border, thickness: 2)),
+        // Done: filled primary with a check. Current: primary ring. Upcoming: control border, muted number.
+        Semantics(
+          label: '${labels[i]}, ${i < current ? 'done' : i == current ? 'current step' : 'not started'}',
+          child: ExcludeSemantics(
+            child: Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: i < current ? ui.primary : ui.surface,
+                border: Border.all(color: i <= current ? ui.primary : ui.fieldBorder, width: i == current ? 2 : 1),
+              ),
+              child: i < current
+                  ? Icon(Icons.check, size: 16, color: ui.primaryForeground)
+                  : Text('${i + 1}', style: NkwaText.sans(NkwaType.caption, FontWeight.w600, i == current ? ui.primary : ui.mutedForeground)),
+            ),
+          ),
         ),
         if (wide) ...[
           const SizedBox(width: NkwaSpace.sm),
-          Text(labels[i], style: TextStyle(fontWeight: i == current ? FontWeight.w700 : FontWeight.w400)),
+          ExcludeSemantics(
+            child: Text(labels[i],
+                style: NkwaText.sans(NkwaType.label, i == current ? FontWeight.w600 : FontWeight.w500,
+                    i <= current ? ui.foreground : ui.mutedForeground)),
+          ),
         ],
         const SizedBox(width: NkwaSpace.sm),
       ],
@@ -72,7 +89,7 @@ class _Stepper extends StatelessWidget {
       row,
       const SizedBox(height: NkwaSpace.sm),
       Text('Step ${current + 1} of ${labels.length}: ${labels[current]}',
-          style: const TextStyle(fontWeight: FontWeight.w700)),
+          style: NkwaText.sans(NkwaType.label, FontWeight.w600, ui.foreground)),
     ]);
   }
 }
@@ -317,14 +334,19 @@ class _FailureCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (f) {
         NetworkFailure() => const OfflineBanner(pending: 0),
-        _ => Card(
-            color: Theme.of(context).colorScheme.errorContainer,
-            child: Padding(
+        _ => Semantics(
+            liveRegion: true,
+            child: Container(
               padding: const EdgeInsets.all(NkwaSpace.md),
+              decoration: BoxDecoration(
+                color: context.ui.dangerSubtle,
+                borderRadius: BorderRadius.circular(NkwaRadius.md),
+                border: Border.all(color: context.ui.danger.withValues(alpha: .2)),
+              ),
               child: Row(children: [
-                Icon(Icons.error_outline, color: Theme.of(context).colorScheme.onErrorContainer),
+                Icon(Icons.error_outline, color: context.ui.danger),
                 const SizedBox(width: NkwaSpace.sm),
-                Expanded(child: Text(f.message)),
+                Expanded(child: Text(f.message, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: context.ui.danger))),
               ]),
             ),
           ),

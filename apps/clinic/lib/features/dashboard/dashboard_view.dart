@@ -18,6 +18,7 @@ class DashboardView extends StatelessWidget {
           final d = vm.data;
           return ListView(padding: const EdgeInsets.all(NkwaSpace.lg), children: [
             PageHeader(
+              eyebrow: 'Insight',
               title: 'Hospital dashboard',
               description: d == null
                   ? 'Loading…'
@@ -35,26 +36,26 @@ class DashboardView extends StatelessWidget {
             if (vm.failure case final f?) Text(f.message, style: TextStyle(color: context.ui.danger)),
             if (d == null && vm.failure == null) const Center(child: CircularProgressIndicator()),
             if (d != null) ...[
-              const SectionHeader('PRD success metrics'),
-              Wrap(spacing: NkwaSpace.md, runSpacing: NkwaSpace.md, children: [for (final t in d.targets) _TargetTile(t)]),
+              const SectionHeader('PRD success metrics', style: SectionStyle.heading),
+              StatGrid(children: [for (final t in d.targets) _target(t)]),
               const SizedBox(height: NkwaSpace.lg),
-              const SectionHeader('Operations'),
-              Wrap(spacing: NkwaSpace.md, runSpacing: NkwaSpace.md, children: [
-                _Tile('Bed occupancy', '${d.occupancyPercent}%', '${d.occupied} of ${d.inService} beds'),
-                _Tile('OPD visits', '${d.counts['opdVisits'] ?? 0}', 'in period'),
-                _Tile('Admissions', '${d.counts['admissions'] ?? 0}', 'in period'),
-                _Tile('New patients', '${d.counts['registrations'] ?? 0}', 'registered'),
-                _Tile('Lab orders', '${d.counts['labOrders'] ?? 0}', '${d.counts['criticalResults'] ?? 0} critical results'),
-                _Tile('Patient SMS', '${d.counts['smsSent'] ?? 0}', 'sent'),
+              const SectionHeader('Operations', style: SectionStyle.heading),
+              StatGrid(children: [
+                StatTile(label: 'Bed occupancy', value: '${d.occupancyPercent}%', hint: '${d.occupied} of ${d.inService} beds'),
+                StatTile(label: 'OPD visits', value: '${d.counts['opdVisits'] ?? 0}', hint: 'in period'),
+                StatTile(label: 'Admissions', value: '${d.counts['admissions'] ?? 0}', hint: 'in period'),
+                StatTile(label: 'New patients', value: '${d.counts['registrations'] ?? 0}', hint: 'registered'),
+                StatTile(label: 'Lab orders', value: '${d.counts['labOrders'] ?? 0}', hint: '${d.counts['criticalResults'] ?? 0} critical results'),
+                StatTile(label: 'Patient SMS', value: '${d.counts['smsSent'] ?? 0}', hint: 'sent'),
               ]),
               const SizedBox(height: NkwaSpace.lg),
-              const SectionHeader('Revenue'),
-              Wrap(spacing: NkwaSpace.md, runSpacing: NkwaSpace.md, children: [
-                _Tile('Billed to patients', d.cash.cedis, 'cash / MoMo'),
-                _Tile('Billed to NHIS', d.nhis.cedis, 'claimable'),
-                _Tile('Collected', d.collected.cedis, 'payments received'),
-                _Tile('Claims in progress', '${(d.claimsByStatus['ready'] ?? 0) + (d.claimsByStatus['submitted'] ?? 0)}',
-                    '${d.claimsByStatus['draft'] ?? 0} need fixing · ${d.claimsByStatus['rejected'] ?? 0} rejected'),
+              const SectionHeader('Revenue', style: SectionStyle.heading),
+              StatGrid(children: [
+                StatTile(label: 'Billed to patients', value: d.cash.cedis, hint: 'cash / MoMo'),
+                StatTile(label: 'Billed to NHIS', value: d.nhis.cedis, hint: 'claimable'),
+                StatTile(label: 'Collected', value: d.collected.cedis, hint: 'payments received'),
+                StatTile(label: 'Claims in progress', value: '${(d.claimsByStatus['ready'] ?? 0) + (d.claimsByStatus['submitted'] ?? 0)}',
+                    hint: '${d.claimsByStatus['draft'] ?? 0} need fixing · ${d.claimsByStatus['rejected'] ?? 0} rejected'),
               ]),
               const SizedBox(height: NkwaSpace.lg),
               LayoutBuilder(builder: (context, c) {
@@ -106,7 +107,7 @@ class DashboardView extends StatelessWidget {
             Container(
               constraints: const BoxConstraints(maxHeight: 260),
               padding: const EdgeInsets.all(NkwaSpace.s3),
-              decoration: BoxDecoration(color: c.ui.surface, borderRadius: BorderRadius.circular(NkwaRadius.md)),
+              decoration: BoxDecoration(color: c.ui.background, border: Border.all(color: c.ui.border), borderRadius: BorderRadius.circular(NkwaRadius.md)),
               child: SingleChildScrollView(scrollDirection: Axis.horizontal,
                   child: SelectableText(text, style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
             ),
@@ -121,62 +122,14 @@ class DashboardView extends StatelessWidget {
   }
 }
 
-class _TargetTile extends StatelessWidget {
-  const _TargetTile(this.t);
-  final KpiTarget t;
-
-  @override
-  Widget build(BuildContext context) {
-    final tx = Theme.of(context).textTheme;
-    final (label, tone, icon) = switch (t.met) {
-      true => ('Met', PillTone.success, Icons.check_circle_outline),
-      false => ('Missed', PillTone.critical, Icons.error_outline),
-      null => ('No data yet', PillTone.neutral, Icons.hourglass_empty),
-    };
-    return SizedBox(
-      width: 220,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(NkwaSpace.md),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(t.label, style: tx.labelMedium?.copyWith(color: context.ui.mutedForeground)),
-            const SizedBox(height: NkwaSpace.xs),
-            Text(t.valueText, style: tx.headlineMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-            const SizedBox(height: NkwaSpace.xs),
-            Row(children: [
-              Expanded(child: Text('Target ${t.goalText}', style: tx.bodySmall)),
-              StatusPill(label, tone: tone, icon: icon),
-            ]),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _Tile extends StatelessWidget {
-  const _Tile(this.label, this.value, this.hint);
-  final String label, value, hint;
-
-  @override
-  Widget build(BuildContext context) {
-    final tx = Theme.of(context).textTheme;
-    return SizedBox(
-      width: 220,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(NkwaSpace.md),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: tx.labelMedium?.copyWith(color: context.ui.mutedForeground)),
-            const SizedBox(height: NkwaSpace.xs),
-            Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: tx.headlineSmall?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-            Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: tx.bodySmall),
-          ]),
-        ),
-      ),
-    );
-  }
+/// A PRD target as a KPI tile: value, goal, and a met/missed pill.
+StatTile _target(KpiTarget t) {
+  final (label, tone, icon) = switch (t.met) {
+    true => ('Met', PillTone.success, Icons.check_circle_outline),
+    false => ('Missed', PillTone.critical, Icons.error_outline),
+    null => ('No data', PillTone.neutral, Icons.hourglass_empty),
+  };
+  return StatTile(label: t.label, value: t.valueText, hint: 'Target ${t.goalText}', status: StatusPill(label, tone: tone, icon: icon));
 }
 
 class _ChartCard extends StatelessWidget {

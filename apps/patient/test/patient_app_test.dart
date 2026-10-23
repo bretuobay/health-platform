@@ -63,7 +63,7 @@ void main() {
       expect(find.textContaining('with MoMo'), findsOneWidget);
       await tester.tap(find.byTooltip('Privacy'));
       await tester.pumpAndSettle();
-      expect(find.text('Who looked at your record'), findsOneWidget);
+      expect(find.textContaining(RegExp('who looked at your record', caseSensitive: false)), findsOneWidget); // eyebrow: shown in caps
       expect(find.text('Viewed your visit record'), findsOneWidget);
       await tester.tap(find.byType(Switch).last); // withdraw record sharing
       await tester.pumpAndSettle();

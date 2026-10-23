@@ -15,14 +15,16 @@ class BedBoardView extends StatelessWidget {
         builder: (context, vm) {
           final b = vm.board;
           return ListView(padding: const EdgeInsets.all(NkwaSpace.lg), children: [
-            const PageHeader(title: 'Bed board', description: 'Live across every ward. Tap a bed for actions.'),
+            const PageHeader(eyebrow: 'Inpatients', title: 'Bed board', description: 'Live across every ward. Tap a bed for actions.'),
             if (b == null) const Center(child: CircularProgressIndicator()) else ...[
-              Wrap(spacing: NkwaSpace.md, runSpacing: NkwaSpace.md, children: [
-                _Stat('Occupancy', '${b.occupancyPercent}%', '${b.occupied} of ${b.inService} beds in service'),
-                _Stat('Available', '${b.count(BedStatus.available)}', 'ready now', tone: context.ui.success),
-                _Stat('Cleaning', '${b.count(BedStatus.cleaning)}', 'turnaround in progress', tone: context.ui.warning),
-                _Stat('Going home', '${b.wards.fold(0, (t, w) => t + w.beds.where((x) => x.occupant?.dischargePending ?? false).length)}',
-                    'discharge started'),
+              StatGrid(children: [
+                StatTile(label: 'Occupancy', value: '${b.occupancyPercent}%', hint: '${b.occupied} of ${b.inService} beds in service'),
+                StatTile(label: 'Available', value: '${b.count(BedStatus.available)}', hint: 'ready now'),
+                StatTile(label: 'Cleaning', value: '${b.count(BedStatus.cleaning)}', hint: 'turnaround in progress'),
+                StatTile(
+                    label: 'Going home',
+                    value: '${b.wards.fold(0, (t, w) => t + w.beds.where((x) => x.occupant?.dischargePending ?? false).length)}',
+                    hint: 'discharge started'),
               ]),
               const SizedBox(height: NkwaSpace.lg),
               SingleChildScrollView(
@@ -45,30 +47,6 @@ class BedBoardView extends StatelessWidget {
       );
 }
 
-class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value, this.hint, {this.tone});
-  final String label, value, hint;
-  final Color? tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return SizedBox(
-      width: 200,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(NkwaSpace.md),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: t.labelMedium?.copyWith(color: context.ui.mutedForeground)),
-            Text(value, style: t.headlineMedium?.copyWith(color: tone, fontFeatures: const [FontFeature.tabularFigures()])),
-            Text(hint, style: t.bodySmall),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 class _WardCard extends StatelessWidget {
   const _WardCard(this.vm, this.w);
   final BedBoardViewModel vm;
@@ -80,7 +58,7 @@ class _WardCard extends StatelessWidget {
           padding: const EdgeInsets.all(NkwaSpace.md),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              Expanded(child: Text(w.name, style: Theme.of(context).textTheme.titleMedium)),
+              Expanded(child: Semantics(header: true, child: Text(w.name, style: Theme.of(context).textTheme.headlineSmall))),
               StatusPill(w.bedClass.replaceAll('_', ' ')),
               const SizedBox(width: NkwaSpace.sm),
               Text('${w.occupied}/${w.beds.length} occupied', style: Theme.of(context).textTheme.bodySmall),
@@ -97,13 +75,18 @@ class _BedTile extends StatelessWidget {
   final BedBoardViewModel vm;
   final BedView b;
 
-  (Color bg, Color fg, IconData icon) _style(BuildContext context) {
+  /// Occupied beds carry the weight (brand fill); free beds stay white with a
+  /// success mark so a ward reads at a glance; out-of-service recedes but its
+  /// text still meets contrast.
+  (Color bg, Color fg, Color border, IconData icon) _style(BuildContext context) {
     final ui = context.ui;
     return switch (b.status) {
-      BedStatus.available => (ui.successSubtle, ui.success, Icons.check_circle_outline),
-      BedStatus.occupied => (b.occupant?.dischargePending ?? false) ? (ui.warningSubtle, ui.warning, Icons.logout) : (ui.primarySubtle, ui.primary, Icons.person),
-      BedStatus.cleaning => (ui.warningSubtle, ui.warning, Icons.cleaning_services_outlined),
-      BedStatus.maintenance => (ui.surface, ui.muted, Icons.build_outlined),
+      BedStatus.available => (ui.surface, ui.success, ui.border, Icons.check_circle_outline),
+      BedStatus.occupied => (b.occupant?.dischargePending ?? false)
+          ? (ui.warningSubtle, ui.warning, ui.warning.withValues(alpha: .3), Icons.logout)
+          : (ui.primarySubtle, ui.primary, ui.primary.withValues(alpha: .3), Icons.person),
+      BedStatus.cleaning => (ui.warningSubtle, ui.warning, ui.warning.withValues(alpha: .3), Icons.cleaning_services_outlined),
+      BedStatus.maintenance => (ui.background, ui.mutedForeground, ui.border, Icons.build_outlined),
     };
   }
 
@@ -140,7 +123,7 @@ class _BedTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (bg, fg, icon) = _style(context);
+    final (bg, fg, border, icon) = _style(context);
     final o = b.occupant;
     final t = Theme.of(context).textTheme;
     return Semantics(
@@ -156,7 +139,7 @@ class _BedTile extends StatelessWidget {
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(NkwaRadius.md),
-            border: Border.all(color: fg.withValues(alpha: .3)),
+            border: Border.all(color: border),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
@@ -168,7 +151,7 @@ class _BedTile extends StatelessWidget {
             if (o != null) ...[
               Text(o.patientName, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelMedium),
               Text('Day ${o.dayOfStay(DateTime.now())}${o.dischargePending ? ' · going home' : ''}',
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodySmall),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodySmall?.copyWith(color: fg)),
             ] else
               Text(switch (b.status) {
                 BedStatus.available => 'Available',
@@ -189,8 +172,8 @@ class _Legend extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Wrap(spacing: NkwaSpace.md, runSpacing: NkwaSpace.xs, children: const [
         StatusPill('Available', tone: PillTone.success, icon: Icons.check_circle_outline),
-        StatusPill('Occupied', tone: PillTone.info, icon: Icons.person),
+        StatusPill('Occupied', tone: PillTone.brand, icon: Icons.person),
         StatusPill('Going home / cleaning', tone: PillTone.warning),
-        StatusPill('Out of service'),
+        StatusPill('Out of service', icon: Icons.build_outlined),
       ]);
 }

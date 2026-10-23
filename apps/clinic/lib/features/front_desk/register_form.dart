@@ -106,7 +106,7 @@ class _RegisterFormState extends State<RegisterForm> {
             ),
             if (state.hasError)
               Padding(padding: const EdgeInsets.only(top: 4), child: Text(state.errorText!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12))),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.ui.danger))),
           ]),
         ),
         const SizedBox(height: NkwaSpace.md),

@@ -35,5 +35,6 @@ test: ## All tests + analysis (DB tests use TEST_DATABASE_URL from .env)
 	@$(ENV) cd apps/api && go vet ./... && go test ./...
 	flutter analyze
 	cd packages/nkwa_core && dart test
+	cd packages/nkwa_ui && flutter test
 	cd apps/clinic && flutter test
 	cd apps/patient && flutter test

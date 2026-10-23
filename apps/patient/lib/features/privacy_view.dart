@@ -44,7 +44,7 @@ class _PrivacyViewState extends State<PrivacyView> {
     return Scaffold(
       appBar: AppBar(title: Text('Privacy · ${widget.profile.firstName}')),
       body: ListView(padding: const EdgeInsets.all(NkwaSpace.md), children: [
-        if (error != null) Text(error!, style: TextStyle(color: context.ui.danger)),
+        if (error != null) Text(error!, style: t.labelMedium?.copyWith(color: context.ui.danger)),
         const SectionHeader('Your choices'),
         Card(
           child: Padding(
@@ -64,7 +64,7 @@ class _PrivacyViewState extends State<PrivacyView> {
         Padding(
           padding: const EdgeInsets.all(NkwaSpace.sm),
           child: Text('Turning off record sharing stops your record being sent to other hospitals. '
-              'Staff treating you here can still see it.', style: t.bodySmall),
+              'Staff treating you here can still see it.', style: t.bodyMedium),
         ),
         const SizedBox(height: NkwaSpace.md),
         const SectionHeader('Who looked at your record'),
@@ -83,7 +83,7 @@ class _PrivacyViewState extends State<PrivacyView> {
           ),
         Padding(
           padding: const EdgeInsets.all(NkwaSpace.sm),
-          child: Text('If something here looks wrong, tell the hospital. Emergency access is always reviewed.', style: t.bodySmall),
+          child: Text('If something here looks wrong, tell the hospital. Emergency access is always reviewed.', style: t.bodyMedium),
         ),
       ]),
     );

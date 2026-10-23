@@ -16,7 +16,7 @@ void main() {
       expect(find.text('Median OPD wait'), findsOneWidget);
       expect(find.text('Met'), findsWidgets);
       expect(find.text('Missed'), findsWidgets); // demo: denial rate and active staff miss their targets
-      expect(find.text('No data yet'), findsOneWidget);
+      expect(find.text('No data'), findsOneWidget);
       expect(find.byType(DataTable), findsNothing);
       final card = find.ancestor(of: find.text('Billed per day'), matching: find.byType(Card));
       final toggle = find.descendant(of: card, matching: find.text('Table'));

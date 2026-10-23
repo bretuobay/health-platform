@@ -103,7 +103,7 @@ class ClaimsView extends StatelessWidget {
             Container(
               constraints: const BoxConstraints(maxHeight: 260),
               padding: const EdgeInsets.all(NkwaSpace.s3),
-              decoration: BoxDecoration(color: c.ui.surface, borderRadius: BorderRadius.circular(NkwaRadius.md)),
+              decoration: BoxDecoration(color: c.ui.background, border: Border.all(color: c.ui.border), borderRadius: BorderRadius.circular(NkwaRadius.md)),
               child: SingleChildScrollView(child: SelectableText(csv, style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
             ),
           ]),
@@ -211,7 +211,7 @@ class _Detail extends StatelessWidget {
           ],
           if (c.issues.isNotEmpty) ...[
             const SizedBox(height: NkwaSpace.md),
-            const SectionHeader('Fix before submitting'),
+            const SectionHeader('Fix before submitting', style: SectionStyle.heading),
             for (final i in c.issues)
               Padding(
                 padding: const EdgeInsets.only(bottom: NkwaSpace.xs),

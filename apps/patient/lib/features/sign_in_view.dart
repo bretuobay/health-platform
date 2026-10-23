@@ -35,52 +35,87 @@ class _SignInViewState extends State<SignInView> {
             padding: const EdgeInsets.all(NkwaSpace.lg),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Center(child: BrandLogo(size: 44)),
-                const SizedBox(height: NkwaSpace.xl),
-                Text(codeStep ? 'Enter your code' : 'Welcome', style: t.headlineMedium),
-                const SizedBox(height: NkwaSpace.xs),
-                Text(
-                  codeStep
-                      ? 'We sent a 6-digit code to ${vm.phone}.'
-                      : 'Sign in with the mobile number you gave ${widget.hospital}. Your family members on the same number appear too.',
-                  style: t.bodyMedium,
-                ),
-                const SizedBox(height: NkwaSpace.lg),
-                if (!codeStep)
-                  TextField(
-                    controller: _phone,
-                    autofocus: true,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(labelText: 'Mobile number', prefixText: '🇬🇭 ', hintText: '024 412 3456'),
-                    onSubmitted: vm.submitPhone,
-                  )
-                else
-                  TextField(
-                    controller: _code,
-                    autofocus: true,
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                    decoration: const InputDecoration(labelText: '6-digit code', counterText: ''),
-                    onSubmitted: vm.submitCode,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(NkwaSpace.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Align(alignment: Alignment.centerLeft, child: BrandLogo(size: 36)),
+                      const SizedBox(height: NkwaSpace.lg),
+                      Text(widget.hospital.toUpperCase(), style: NkwaText.eyebrow(context.ui.mutedForeground)),
+                      const SizedBox(height: NkwaSpace.xs),
+                      Semantics(
+                        header: true,
+                        child: Text(codeStep ? 'Enter your code' : 'Welcome', style: t.headlineMedium),
+                      ),
+                      const SizedBox(height: NkwaSpace.xs),
+                      Text(
+                        codeStep
+                            ? 'We sent a 6-digit code to ${vm.phone}.'
+                            : 'Sign in with the mobile number you gave ${widget.hospital}. Your family members on the same number appear too.',
+                        style: t.bodyMedium,
+                      ),
+                      const SizedBox(height: NkwaSpace.lg),
+                      if (!codeStep)
+                        TextField(
+                          controller: _phone,
+                          autofocus: true,
+                          keyboardType: TextInputType.phone,
+                          decoration: const InputDecoration(
+                            labelText: 'Mobile number',
+                            hintText: '024 412 3456',
+                          ),
+                          onSubmitted: vm.submitPhone,
+                        )
+                      else
+                        TextField(
+                          controller: _code,
+                          autofocus: true,
+                          keyboardType: TextInputType.number,
+                          maxLength: 6,
+                          decoration: const InputDecoration(labelText: '6-digit code', counterText: ''),
+                          onSubmitted: vm.submitCode,
+                        ),
+                      if (vm.failure case final f?) ...[
+                        const SizedBox(height: NkwaSpace.sm),
+                        Semantics(
+                          liveRegion: true,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.error_outline, size: 18, color: context.ui.danger),
+                              const SizedBox(width: NkwaSpace.sm),
+                              Expanded(
+                                child: Text(f.message, style: t.labelMedium?.copyWith(color: context.ui.danger)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: NkwaSpace.lg),
+                      FilledButton(
+                        onPressed: vm.busy
+                            ? null
+                            : () => codeStep ? vm.submitCode(_code.text) : vm.submitPhone(_phone.text),
+                        child: vm.busy
+                            ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : Text(codeStep ? 'Sign in' : 'Send code'),
+                      ),
+                      if (codeStep) ...[
+                        const SizedBox(height: NkwaSpace.sm),
+                        TextButton(onPressed: vm.back, child: const Text('Use a different number')),
+                      ],
+                      if (widget.demo) ...[
+                        const SizedBox(height: NkwaSpace.lg),
+                        const Divider(),
+                        const SizedBox(height: NkwaSpace.md),
+                        Text('Demo: any Ghana number and any 6 digits.', style: t.bodySmall),
+                      ],
+                    ],
                   ),
-                if (vm.failure case final f?) ...[
-                  const SizedBox(height: NkwaSpace.sm),
-                  Text(f.message, style: TextStyle(color: context.ui.danger)),
-                ],
-                const SizedBox(height: NkwaSpace.lg),
-                FilledButton(
-                  onPressed: vm.busy ? null : () => codeStep ? vm.submitCode(_code.text) : vm.submitPhone(_phone.text),
-                  child: vm.busy
-                      ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text(codeStep ? 'Sign in' : 'Send code'),
                 ),
-                if (codeStep) TextButton(onPressed: vm.back, child: const Text('Use a different number')),
-                if (widget.demo) ...[
-                  const SizedBox(height: NkwaSpace.lg),
-                  Text('Demo: any Ghana number and any 6 digits.', style: t.bodySmall, textAlign: TextAlign.center),
-                ],
-              ]),
+              ),
             ),
           ),
         ),

@@ -15,14 +15,13 @@ class QueueBoardView extends StatelessWidget {
   Widget build(BuildContext context) => ViewModelBuilder<QueueBoardViewModel>(
         create: (c) => QueueBoardViewModel(AppScope.of(c).queue),
         builder: (context, vm) {
-          final scheme = Theme.of(context).colorScheme;
           final text = Theme.of(context).textTheme;
           final b = vm.board;
           return Padding(
             padding: const EdgeInsets.all(NkwaSpace.lg),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
-                Expanded(child: Text(servicePoints[vm.servicePoint] ?? vm.servicePoint, style: text.headlineMedium)),
+                Expanded(child: Semantics(header: true, child: Text(servicePoints[vm.servicePoint] ?? vm.servicePoint, style: text.headlineMedium))),
                 DropdownButton<String>(
                   value: vm.servicePoint,
                   underline: const SizedBox.shrink(),
@@ -39,7 +38,7 @@ class QueueBoardView extends StatelessWidget {
                     final serving = _NowServing(b.nowServing, highlight: vm.lastCalled);
                     final waiting = _Waiting(b.waiting);
                     return c.maxWidth >= 840
-                        ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Expanded(flex: 5, child: serving),
                             const SizedBox(width: NkwaSpace.lg),
                             Expanded(flex: 4, child: waiting),
@@ -48,8 +47,11 @@ class QueueBoardView extends StatelessWidget {
                   }),
                 ),
               const SizedBox(height: NkwaSpace.sm),
-              Text('Emergencies, the elderly, pregnant women and young children are seen first.',
-                  style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant), textAlign: TextAlign.center),
+              // Read from the waiting hall: body size, not a caption.
+              Center(
+                child: Text('Emergencies, the elderly, pregnant women and young children are seen first.',
+                    style: text.bodyMedium, textAlign: TextAlign.center),
+              ),
             ]),
           );
         },
@@ -66,31 +68,39 @@ class _NowServing extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Card(
       color: scheme.primary,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(NkwaRadius.lg)), // no outline on the filled card
       child: Padding(
         padding: const EdgeInsets.all(NkwaSpace.lg),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text('NOW SERVING', style: TextStyle(color: scheme.onPrimary.withValues(alpha: .8), letterSpacing: 2, fontWeight: FontWeight.w700)),
+          Text('NOW SERVING', style: NkwaText.eyebrow(scheme.onPrimary).copyWith(fontSize: 14, letterSpacing: 1.6)),
           const SizedBox(height: NkwaSpace.md),
           if (tokens.isEmpty)
-            Text('Please wait to be called', style: TextStyle(color: scheme.onPrimary, fontSize: 24)),
+            Text('Please wait to be called', style: NkwaText.display((24, 32), FontWeight.w600, scheme.onPrimary)),
           for (final t in tokens)
             AnimatedContainer(
               duration: const Duration(milliseconds: 400),
               margin: const EdgeInsets.only(bottom: NkwaSpace.sm),
               padding: const EdgeInsets.symmetric(horizontal: NkwaSpace.md, vertical: NkwaSpace.sm),
               decoration: BoxDecoration(
-                color: t.number == highlight ? context.ui.warning : scheme.onPrimary.withValues(alpha: .08),
+                // The just-called number flips to the subtle brand fill: emphasis without borrowing a status colour.
+                color: t.number == highlight ? context.ui.primarySubtle : scheme.onPrimary.withValues(alpha: .08),
                 borderRadius: BorderRadius.circular(NkwaRadius.lg),
               ),
               child: DefaultTextStyle.merge(
-                style: TextStyle(color: t.number == highlight ? context.ui.onStatus : scheme.onPrimary),
-                child: Row(children: [
-                  Text(t.number, style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w800,
-                      fontFeatures: [FontFeature.tabularFigures()])),
-                  const SizedBox(width: NkwaSpace.lg),
-                  Expanded(child: Text(t.patientName, style: const TextStyle(fontSize: 24))),
-                  Text(t.room ?? '', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
-                ]),
+                style: TextStyle(color: t.number == highlight ? context.ui.primary : scheme.onPrimary),
+                // TV: one line. Phone/tablet portrait: number above, name and room below.
+                child: LayoutBuilder(builder: (context, c) {
+                  final number = Text(t.number,
+                      style: NkwaText.display(c.maxWidth < 480 ? (44, 52) : (56, 64), FontWeight.w700, null)
+                          .copyWith(fontFeatures: NkwaText.tabular));
+                  final name = Expanded(
+                      child: Text(t.patientName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: NkwaText.sans(c.maxWidth < 480 ? (18, 24) : (24, 32), FontWeight.w500, null)));
+                  final room = Text(t.room ?? '', style: NkwaText.display(c.maxWidth < 480 ? (20, 28) : (28, 36), FontWeight.w700, null));
+                  return c.maxWidth < 480
+                      ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [number, Row(children: [name, room])])
+                      : Row(children: [number, const SizedBox(width: NkwaSpace.lg), name, room]);
+                }),
               ),
             ),
         ]),
@@ -110,7 +120,7 @@ class _Waiting extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(NkwaSpace.lg),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          SectionHeader('Next · ${tokens.length} waiting'),
+          SectionHeader('Next · ${tokens.length} waiting', style: SectionStyle.heading),
           if (tokens.isEmpty) const EmptyState(icon: Icons.event_seat_outlined, title: 'No one waiting'),
           for (final t in tokens.take(8))
             Padding(

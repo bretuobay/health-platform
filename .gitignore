@@ -7,3 +7,4 @@ apps/clinic/.flutter-plugins*
 .terraform/
 *.tfstate*
 .terraform.lock.hcl
+apps/*/test/screenshots/

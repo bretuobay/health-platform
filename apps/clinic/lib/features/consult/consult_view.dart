@@ -234,7 +234,7 @@ class _PatientBanner extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: NkwaSpace.s3, vertical: NkwaSpace.sm),
             decoration: BoxDecoration(
-              color: s.allergies.isEmpty ? ui.surface : ui.dangerSubtle,
+              color: s.allergies.isEmpty ? ui.background : ui.dangerSubtle,
               borderRadius: BorderRadius.circular(NkwaRadius.md),
               border: Border.all(color: s.allergies.isEmpty ? ui.border : ui.danger.withValues(alpha: .2)),
             ),
@@ -270,7 +270,7 @@ class _Section extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: NkwaSpace.md, vertical: NkwaSpace.s3),
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.ui.border))),
             child: Row(children: [
-              Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+              Expanded(child: Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.headlineSmall))),
               if (trailing != null) trailing!,
             ]),
           ),
@@ -489,7 +489,10 @@ class _NoteCardState extends State<_NoteCard> {
         for (final n in notes) ...[
           Container(
             padding: const EdgeInsets.all(NkwaSpace.s3),
-            decoration: BoxDecoration(color: context.ui.surface, borderRadius: BorderRadius.circular(NkwaRadius.md)),
+            decoration: BoxDecoration(
+                color: context.ui.background,
+                border: Border.all(color: context.ui.border),
+                borderRadius: BorderRadius.circular(NkwaRadius.md)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(TimeOfDay.fromDateTime(n.createdAt.toLocal()).format(context), style: t.bodySmall),
               for (final e in _fields.entries)
