@@ -17,3 +17,15 @@ The Baobab **Emerald** design system for Flutter. Its source of truth is `ecomme
 - No plugins and no `nkwa_core` dependency.
 - Screens compose these widgets rather than defining private copies.
 - `test/contrast_test.dart` must pass for every token pair.
+## Web icons
+
+Run `make icons` from the repository root to regenerate the staff and patient
+apps' favicons, Apple touch icons and install icons. `make icons-check` verifies
+that the committed assets match their definition.
+
+The generator in `tool/generate_web_icons.dart` follows Baobab web UI's favicon
+pipeline: an outlined monogram on an Emerald mark with a tighter bottom-left
+corner, a browser-colour-scheme SVG, and full-bleed Apple/maskable variants.
+Nkwa uses the bundled Plus Jakarta Sans Bold “N”, matching `BrandMark`.
+Colours come directly from `BaobabPalette`; the outline is stored as vectors,
+so generation needs no system fonts, extra dependencies or network access.

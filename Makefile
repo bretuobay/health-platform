@@ -3,7 +3,7 @@ SHELL := /bin/bash
 export PATH := $(HOME)/sdk/go/bin:$(HOME)/sdk/flutter/bin:$(HOME)/sdk/shim:$(PATH)
 ENV := set -a; [ -f .env ] && . ./.env; set +a;
 
-.PHONY: help db-migrate db-seed db-reset-check api web web-demo test
+.PHONY: help db-migrate db-seed db-reset-check api web web-demo icons icons-check test
 
 help: ## List tasks
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -30,6 +30,12 @@ patient: ## Run the patient app on :8082 against the local API (PHONE=0244123456
 
 patient-demo: ## Run the patient app on :8082 with demo data
 	cd apps/patient && flutter run -d web-server --web-port 8082 --web-hostname 0.0.0.0
+
+icons: ## Regenerate both apps' Baobab-style favicons and install icons
+	cd packages/nkwa_ui && flutter test tool/generate_web_icons.dart
+
+icons-check: ## Verify committed icons match their source definition
+	cd packages/nkwa_ui && NKWA_ICONS_CHECK=1 flutter test tool/generate_web_icons.dart
 
 test: ## All tests + analysis (DB tests use TEST_DATABASE_URL from .env)
 	@$(ENV) cd apps/api && go vet ./... && go test ./...
