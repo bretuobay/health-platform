@@ -1,11 +1,11 @@
 {
-    "name": "nkwa_clinic",
-    "short_name": "nkwa_clinic",
+    "name": "Nkwa Health — Staff",
+    "short_name": "Nkwa Staff",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#f6f8f7",
+    "theme_color": "#0b4f48",
+    "description": "Nkwa Health staff app for hospital care and operations.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
