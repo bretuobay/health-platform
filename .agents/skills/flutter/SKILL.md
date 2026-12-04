@@ -54,6 +54,7 @@ The code works, and tests pass. These gaps from the target are known; fix them w
 5. **Demo data lives inside `apps/clinic/lib/data/`**, as a 758-line `demo_clinic.dart`. The target is fakes in a shared `nkwa_testing`/`nkwa_demo` package, reused by tests, demo mode and the patient app.
 6. **Features are folders in one app package.** A split into feature packages is a *decide-and-flag* item (see `flutter-architecture`).
 7. **Only registration and vitals are offline.** Reads come from the network, not a local store (see `flutter-offline-sync`).
+8. **Material comes from `package:flutter/material.dart`**, deprecated from Flutter 3.50 in favour of `package:material_ui`. CI and local dev are pinned to 3.47.7, where it is clean (decision 13). Keep using `flutter/material.dart` until a dedicated migration moves every import and bumps the pin in the same PR; don't mix the two.
 
 ## Verify (every change)
 

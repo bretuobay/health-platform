@@ -57,8 +57,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Pinned: unpinned stable pulled 3.50, which deprecates
+      # package:flutter/material.dart (fatal under `flutter analyze`).
+      # Bump deliberately, together with the material_ui migration.
       - uses: subosito/flutter-action@v2
-        with: { channel: stable, cache: true }
+        with: { channel: stable, flutter-version: 3.47.7, cache: true }
       - run: flutter pub get
       - run: flutter analyze
       - run: dart test
