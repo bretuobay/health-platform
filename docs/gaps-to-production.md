@@ -19,7 +19,8 @@ Status 2026-10-23. This is an honest list of what stands between today's prototy
   - Placeholders to replace: G-DRG codes, rejection codes, and the starter drug-interaction list. Use a licensed dataset for interactions.
   - Add an eligibility check at registration.
 - [ ] **Operations.**
-  - Never deployed: CI has never run, and `terraform apply` has not been done.
+  - Never deployed: `terraform apply` has not been done.
+  - CI runs on every PR (2026-12-04): `flutter` and `infra` pass. `api` fails at Neon branch creation until the `NEON_API_KEY` secret and `NEON_PROJECT_ID` variable are set in GitHub Actions.
   - No monitoring, alerting or SLOs.
   - The backup restore has never been rehearsed.
   - The data-residency decision is still open: Neon EU or `africa-south1`.
